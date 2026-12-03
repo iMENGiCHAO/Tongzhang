@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
 
 export const periodSeq = (year: number, month: number) => year * 12 + month;
+export const yearFromSeq = (seq: number) => Math.floor((seq - 1) / 12);
 
 export interface SubjectBalance {
   subjectId: number;
@@ -71,7 +72,7 @@ export class BalanceService {
     yearStartYear?: number,
   ): Promise<Map<number, SubjectBalance>> {
     const sSeq = startSeq ?? endSeq;
-    const yStart = periodSeq(yearStartYear ?? Math.floor(sSeq / 12), 1);
+    const yStart = periodSeq(yearStartYear ?? yearFromSeq(sSeq), 1);
 
     const agg = async (fromSeq: number | null, toSeq: number) => {
       const conds: string[] = ['v."tenantId" = $1', 'v.status = 2'];

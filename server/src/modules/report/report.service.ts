@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
-import { BalanceService, SubjectBalance, SubjectInfo, periodSeq } from '../ledger/balance.service';
+import { BalanceService, SubjectBalance, SubjectInfo, periodSeq, yearFromSeq } from '../ledger/balance.service';
 import type { FormulaExpr } from '../../constants/report-formulas';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -125,7 +125,7 @@ export class ReportService {
 
     // 发生额(用于 IS act 公式)
     const rangeAgg = await this.activityBySubject(tenantId, startSeq, endSeq);
-    const ytdYear = Math.floor(endSeq / 12);
+    const ytdYear = yearFromSeq(endSeq);
     const ytdAgg = await this.activityBySubject(tenantId, periodSeq(ytdYear, 1), endSeq);
 
     const rowValues = new Map<string, { p: number; y: number }>();
