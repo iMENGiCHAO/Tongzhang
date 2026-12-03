@@ -23,6 +23,22 @@ async function api(method, path, { token, body, tid } = {}) {
   return { status: res.status, json };
 }
 
+async function uploadAttachment(path, { token, fileName = 'cross-tenant.png', contentType = 'image/png' } = {}) {
+  const form = new FormData();
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+XyKQWQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  form.append('file', new Blob([png], { type: contentType }), fileName);
+  const res = await fetch(`${BASE}${path}`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  const json = await res.json().catch(() => ({}));
+  return { status: res.status, json };
+}
+
 const results = [];
 function check(name, cond, detail = '') {
   results.push({ name, ok: !!cond, detail });
@@ -88,6 +104,14 @@ async function main() {
   const b2 = await api('GET', '/vouchers?page=1&pageSize=100', { token: tokenB });
   const listStr = JSON.stringify(b2.json?.data || {});
   check('B 凭证列表不含 A 的凭证', !listStr.includes(`"id":${vid}`));
+
+  // B 不得给 A 的凭证上传附件;除拒绝外还必须验证 A 没有文件/计数副作用
+  const crossUpload = await uploadAttachment(`/vouchers/${vid}/attachments`, { token: tokenB });
+  check('B 上传 A 的凭证附件 → 拒绝', crossUpload.status === 404, `status=${crossUpload.status} code=${crossUpload.json?.code}`);
+  const aVoucherAfter = await api('GET', `/vouchers/${vid}`, { token: tokenA });
+  const aDetail = aVoucherAfter.json?.data;
+  check('跨账套上传未增加 A 的附件计数', Number(aDetail?.attachmentCount) === 0, `attachmentCount=${aDetail?.attachmentCount}`);
+  check('跨账套上传未创建 A 的附件记录', Array.isArray(aDetail?.attachments) && aDetail.attachments.length === 0, `attachments=${aDetail?.attachments?.length}`);
 
   // B 试图给 A 的员工(演示科技的员工)记工资 → 必须拒绝(租户归属校验)
   const empA = await api('GET', '/employees', { token: tokenA });
