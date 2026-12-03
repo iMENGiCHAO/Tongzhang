@@ -220,7 +220,10 @@ function doPrint() {
   const body = rows.value
     .map((r: any) => `<tr class="${r.bold ? 'b' : ''}"><td>${r.no}</td><td style="padding-left:${indentOf(r)}px">${r.name}</td><td align="right">${fmtMoney(r.periodValue)}</td><td align="right">${fmtMoney(r.ytdValue)}</td></tr>`)
     .join('')
-  printHtml(`<style>table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:4px 8px;font-size:12px}tr.b td{font-weight:700}</style>${head}<table><tr><th>行次</th><th>项目</th><th>本期金额</th><th>本年累计</th></tr>${body}</table>`)
+  printHtml(
+    '现金流量表',
+    `<style>table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:4px 8px;font-size:12px}tr.b td{font-weight:700}</style>${head}<table><tr><th>行次</th><th>项目</th><th>本期金额</th><th>本年累计</th></tr>${body}</table>`,
+  )
 }
 
 onMounted(async () => {
