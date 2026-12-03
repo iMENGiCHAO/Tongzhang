@@ -31,3 +31,7 @@ Thumbs.db
 /tmp-*.png
 web/_*.cjs
 web/_*.mts
+
+# 需求可视化伴侣（本地示意与交互状态）
+.superpowers/
+.worktrees/
