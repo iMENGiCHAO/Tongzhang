@@ -49,24 +49,54 @@ const FUND_DIR_NAMES: Record<string, string> = { D: '收入', C: '支出', IN: '
 export function adaptDashboardSummary(d: any): any {
   if (!d || typeof d !== 'object') return d
   const cp = d.currentPeriod || {}
+  const trend = Array.isArray(d.trend)
+    ? d.trend.map((t: any) => ({
+        month: pickStr(t.month),
+        revenue: pickNumber(t.revenue ?? t.income),
+        expense: pickNumber(t.expense),
+        profit: pickNumber(t.profit),
+      }))
+    : Array.isArray(d.monthlyTrend)
+      ? d.monthlyTrend.map((t: any) => ({
+          month: pickStr(t.month),
+          revenue: pickNumber(t.revenue ?? t.income),
+          expense: pickNumber(t.expense),
+          profit: pickNumber(t.profit),
+        }))
+      : []
   return {
+    ...d,
+    asOf: pickStr(d.asOf),
     cashPosition: pickNumber(d.cashPosition),
     cashChange: pickNumber(d.cashChange, 0),
+    receivable: {
+      ...d.receivable,
+      outstanding: pickNumber(d.receivable?.outstanding),
+      overdue: pickNumber(d.receivable?.overdue),
+    },
+    payable: { ...d.payable, outstanding: pickNumber(d.payable?.outstanding) },
+    currentPeriod: {
+      ...cp,
+      revenue: pickNumber(cp.revenue),
+      cost: pickNumber(cp.cost),
+      expenses: pickNumber(cp.expenses),
+      netProfit: pickNumber(cp.netProfit),
+    },
+    todos: {
+      ...d.todos,
+      pendingVouchers: pickNumber(d.todos?.pendingVouchers),
+      pendingClaims: pickNumber(d.todos?.pendingClaims),
+    },
+    trend,
+    topExpenses: Array.isArray(d.topExpenses)
+      ? d.topExpenses.map((item: any) => ({ name: pickStr(item.name), amount: pickNumber(item.amount) }))
+      : [],
     arOverdue: pickNumber(d.receivable?.overdue),
     arOverdueChange: pickNumber(d.arOverdueChange, 0),
     monthProfit: pickNumber(cp.netProfit),
     monthProfitChange: pickNumber(cp.profitChange, 0),
     pendingTodos: pickNumber(d.pendingTodos, 0),
-    monthlyTrend: Array.isArray(d.trend)
-      ? d.trend.map((t: any) => ({
-          month: pickStr(t.month),
-          income: pickNumber(t.revenue),
-          expense: pickNumber(t.expense),
-        }))
-      : Array.isArray(d.monthlyTrend)
-        ? d.monthlyTrend
-        : [],
-    topExpenses: Array.isArray(d.topExpenses) ? d.topExpenses : [],
+    monthlyTrend: trend.map((t: any) => ({ month: t.month, income: t.revenue, expense: t.expense })),
   }
 }
 

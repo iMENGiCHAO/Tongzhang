@@ -1,5 +1,5 @@
 <template>
-  <div class="dashboard">
+  <div class="dashboard" :aria-busy="loading">
     <!-- 英雄页头 -->
     <PageHeader
       hero
@@ -9,74 +9,70 @@
       :sub="`数据截至 ${summary?.asOf || '—'} · 资金与往来为实时口径,损益为最近已记账期间`"
     >
       <template #actions>
-        <el-button :icon="Refresh" circle @click="load" />
+        <button type="button" class="dashboard-refresh" aria-label="刷新看板" :disabled="loading" @click="load">
+          <el-icon :class="{ 'is-loading': loading }"><Refresh /></el-icon>
+        </button>
         <el-button type="primary" :icon="Plus" @click="$router.push('/vouchers/new')">录入凭证</el-button>
       </template>
     </PageHeader>
 
-    <!-- 快速上手引导(新用户友好) -->
-    <div class="quick-start-card">
-      <div class="qs-icon"><el-icon :size="22"><Reading /></el-icon></div>
-      <div class="qs-text">
-        <div class="qs-title">第一次使用?</div>
-        <div class="qs-desc">查看完整的使用说明(按角色分) — 告诉您每一步怎么操作</div>
-      </div>
-      <el-button type="primary" :icon="Reading" @click="$router.push('/help')">打开使用说明</el-button>
+    <div v-if="error" class="dashboard-error" role="alert">
+      <span>{{ error }}</span>
+      <el-button class="dashboard-retry" type="primary" plain :loading="loading" @click="load">重试</el-button>
     </div>
 
     <!-- 顶部统计卡 -->
-    <div class="fm-stats-grid">
+    <div class="fm-stats-grid dashboard-kpis">
       <StatCard
         label="资金头寸"
         :value="summary ? fmtMoney(summary.cashPosition ?? 0) : '—'"
         :icon="Wallet"
         tone="brand"
-        :loading="loading"
+        :loading="loading && !summary"
         sub="现金 + 银行存款实时余额"
       />
       <StatCard
         label="应收账款"
         :value="summary ? fmtMoney(summary.receivable?.outstanding ?? 0) : '—'"
         :icon="Money"
-        tone="warning"
+        tone="brand"
+        :loading="loading && !summary"
         :sub="overdueSub"
       />
       <StatCard
         label="应付账款"
         :value="summary ? fmtMoney(summary.payable?.outstanding ?? 0) : '—'"
         :icon="Coin"
-        tone="danger"
-        :loading="loading"
+        tone="brand"
+        :loading="loading && !summary"
         sub="供应商未结算金额"
       />
       <StatCard
-        :label="`本期收入(${summary?.asOf ?? '—'})`"
-        :value="summary ? fmtMoney(summary.currentPeriod?.revenue ?? 0) : '—'"
-        :icon="TrendCharts"
-        tone="success"
-        :loading="loading"
-        sub="最近已记账期间"
-      />
-      <StatCard
-        label="本期净利润"
+        :label="`本期净利润(${summary?.asOf ?? '—'})`"
         :value="summary ? fmtMoney(summary.currentPeriod?.netProfit ?? 0) : '—'"
         :icon="DataAnalysis"
-        :tone="profitTone"
-        :loading="loading"
+        tone="brand"
+        :loading="loading && !summary"
         :sub="profitSub"
       />
-      <div class="stat-card stat-todo" :class="`tone-${todoTone}`">
-        <div class="stat-head">
-          <div class="stat-icon">
-            <el-icon :size="20"><Bell /></el-icon>
-          </div>
-          <span class="todo-tag">实时</span>
-        </div>
-        <div class="stat-label">待办事项</div>
+    </div>
+
+    <div class="dashboard-workspace">
+      <SectionCard title="近 12 个月收支趋势" sub="单位:元" class="trend-panel">
+        <div v-show="summary?.trend?.length" ref="trendRef" class="chart chart-lg trend-chart" />
+        <EmptyState
+          v-if="!loading && !error && !(summary?.trend?.length)"
+          class="chart-empty"
+          title="暂无趋势数据"
+          description="录入凭证并审核后,这里会展示近 12 个月的收支曲线"
+        />
+      </SectionCard>
+      <SectionCard title="待办事项" sub="实时待处理工作" class="todo-panel">
         <div class="todo-list">
-          <div
+          <button
             v-for="t in todoItems"
             :key="t.label"
+            type="button"
             class="todo-line"
             :class="{ 'has-todo': t.count > 0 }"
             @click="goTodo(t.path)"
@@ -86,30 +82,34 @@
               {{ t.label }}
             </span>
             <span class="todo-badge">{{ t.count }}</span>
-          </div>
+          </button>
         </div>
-      </div>
+      </SectionCard>
     </div>
 
-    <!-- 图表区 -->
-    <div class="chart-row">
-      <SectionCard title="近 12 个月收支趋势" sub="单位:元" class="chart-card">
-        <div ref="trendRef" class="chart chart-lg" />
-        <EmptyState
-          v-if="!loading && !(summary?.trend?.length)"
-          title="暂无趋势数据"
-          description="录入凭证并审核后,这里会展示近 12 个月的收支曲线"
-        />
-      </SectionCard>
-      <SectionCard title="本期费用 TOP5 科目" sub="单位:元" class="chart-card">
-        <div ref="topRef" class="chart chart-lg" />
-        <EmptyState
-          v-if="!loading && !(summary?.topExpenses?.length)"
-          title="暂无费用数据"
-          description="本期尚无费用类凭证记录"
-        />
-      </SectionCard>
-    </div>
+    <SectionCard title="本期费用 TOP5 科目" sub="单位:元" class="secondary-expenses">
+      <div v-show="summary?.topExpenses?.length" ref="topRef" class="chart chart-md top-expense-chart" />
+      <EmptyState
+        v-if="!loading && !error && !(summary?.topExpenses?.length)"
+        class="chart-empty"
+        title="暂无费用数据"
+        description="本期尚无费用类凭证记录"
+      />
+    </SectionCard>
+
+    <details class="quick-start-card" :open="helpOpen" @toggle="onHelpToggle">
+      <summary>
+        <span class="qs-icon"><el-icon :size="20"><Reading /></el-icon></span>
+        <span class="qs-text">
+          <span class="qs-title">使用指引</span>
+          <span class="qs-desc">按角色查看建账、凭证、审核和报表操作步骤</span>
+        </span>
+      </summary>
+      <div class="qs-content">
+        <span>工作数据优先展示，指引可收起并记住您的选择。</span>
+        <el-button type="primary" plain :icon="Reading" @click="$router.push('/help')">打开使用说明</el-button>
+      </div>
+    </details>
   </div>
 </template>
 
@@ -119,7 +119,7 @@ import { useRouter } from 'vue-router'
 import * as echarts from '@/utils/echarts'
 import type { EChartsInstance } from '@/utils/echarts'
 import {
-  Money, Wallet, Coin, TrendCharts, Bell, Refresh, Plus, Odometer, Reading,
+  Money, Wallet, Coin, Refresh, Plus, Odometer, Reading,
   DataAnalysis, CircleCheckFilled, CirclePlus,
 } from '@element-plus/icons-vue'
 import { dashboardSummary } from '@/api/modules'
@@ -133,20 +133,41 @@ import EmptyState from '@/components/EmptyState.vue'
 const router = useRouter()
 const auth = useAuthStore()
 
+interface TrendRow { month: string; revenue: number; expense: number; profit?: number }
+interface ExpenseRow { name: string; amount: number }
+interface DashboardData {
+  asOf?: string
+  cashPosition?: number
+  receivable?: { outstanding?: number; overdue?: number }
+  payable?: { outstanding?: number }
+  currentPeriod?: { revenue?: number; netProfit?: number }
+  trend?: TrendRow[]
+  topExpenses?: ExpenseRow[]
+  todos?: { pendingVouchers?: number; pendingClaims?: number }
+}
+
 const loading = ref(false)
-const summary = ref<any>(null)
+const error = ref('')
+const summary = ref<DashboardData | null>(null)
+const HELP_KEY = 'fm_dashboard_help'
+const helpOpen = ref(false)
+try { helpOpen.value = localStorage.getItem(HELP_KEY) === '1' } catch { /* 默认收起 */ }
+
+function onHelpToggle(event: Event) {
+  helpOpen.value = (event.currentTarget as HTMLDetailsElement).open
+  try { localStorage.setItem(HELP_KEY, helpOpen.value ? '1' : '0') } catch { /* 当前页面仍可使用 */ }
+}
 
 const trendRef = ref<HTMLDivElement>()
 const topRef = ref<HTMLDivElement>()
 let trendChart: EChartsInstance | null = null
 let topChart: EChartsInstance | null = null
 
-const isDark = computed(() => document.documentElement.classList.contains('dark'))
+const isDark = ref(false)
 
 const profit = computed(() => Number(summary.value?.currentPeriod?.netProfit ?? 0))
-const profitTone = computed<'success' | 'danger'>(() => (profit.value >= 0 ? 'success' : 'danger'))
 const profitSub = computed(() =>
-  profit.value >= 0 ? '盈利状态良好,继续保持' : '本期亏损,关注成本结构',
+  profit.value >= 0 ? '最近已记账期间净利润' : '本期亏损 · 最近已记账期间',
 )
 
 const overdueSub = computed(() => {
@@ -164,13 +185,6 @@ const todoItems = computed(() => [
   },
 ])
 
-const todoTone = computed(() => {
-  const c = todoItems.value.reduce((a, t) => a + t.count, 0)
-  if (c === 0) return 'success'
-  if (c > 5) return 'danger'
-  return 'warning'
-}) as unknown as 'brand' | 'success' | 'warning' | 'danger' | 'info' | 'violet' | 'blue'
-
 function goTodo(path: string) {
   router.push(path)
 }
@@ -181,8 +195,9 @@ const chartGridColor = computed(() => (isDark.value ? '#1f2940' : '#f1f5f9'))
 const chartAxisColor = computed(() => (isDark.value ? '#334155' : '#e2e8f0'))
 const tooltipBg = computed(() => (isDark.value ? '#1c2440' : '#ffffff'))
 const tooltipBorder = computed(() => (isDark.value ? '#334155' : '#e2e8f0'))
+const chartSurfaceColor = computed(() => (isDark.value ? '#131a2a' : '#ffffff'))
 
-function renderTrend(trend: any[]) {
+function renderTrend(trend: TrendRow[]) {
   if (!trendRef.value) return
   trendChart = trendChart || echarts.init(trendRef.value)
   const months = trend.map((t) => t.month)
@@ -233,7 +248,7 @@ function renderTrend(trend: any[]) {
         symbolSize: 6,
         symbol: 'circle',
         lineStyle: { width: 2.5, color: '#6366f1' },
-        itemStyle: { color: '#6366f1', borderColor: '#fff', borderWidth: 2 },
+        itemStyle: { color: '#6366f1', borderColor: chartSurfaceColor.value, borderWidth: 2 },
         data: trend.map((t) => Number(t.revenue)),
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -249,7 +264,7 @@ function renderTrend(trend: any[]) {
         symbolSize: 6,
         symbol: 'circle',
         lineStyle: { width: 2.5, color: '#f59e0b' },
-        itemStyle: { color: '#f59e0b', borderColor: '#fff', borderWidth: 2 },
+        itemStyle: { color: '#f59e0b', borderColor: chartSurfaceColor.value, borderWidth: 2 },
         data: trend.map((t) => Number(t.expense)),
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -259,10 +274,10 @@ function renderTrend(trend: any[]) {
         },
       },
     ],
-  })
+  }, true)
 }
 
-function renderTop(topExpenses: any[]) {
+function renderTop(topExpenses: ExpenseRow[]) {
   if (!topRef.value) return
   topChart = topChart || echarts.init(topRef.value)
   const rows = [...(topExpenses || [])].reverse()
@@ -317,7 +332,7 @@ function renderTop(topExpenses: any[]) {
         data: rows.map((r) => Number(r.amount)),
       },
     ],
-  })
+  }, true)
 }
 
 function onResize() {
@@ -325,41 +340,46 @@ function onResize() {
   topChart?.resize()
 }
 
-let darkObserver: MutationObserver | null = null
+function renderCharts() {
+  if (!summary.value) return
+  renderTrend(summary.value.trend || [])
+  renderTop(summary.value.topExpenses || [])
+  onResize()
+}
+
+function onThemeChange(event: Event) {
+  isDark.value = !!(event as CustomEvent<{ dark: boolean }>).detail?.dark
+  renderCharts()
+}
 
 async function load() {
   loading.value = true
+  error.value = ''
   try {
-    const data: any = await dashboardSummary()
+    const data = await dashboardSummary() as DashboardData
     summary.value = data
     await nextTick()
-    renderTrend(data?.trend || [])
-    renderTop(data?.topExpenses || [])
-    onResize()
+    renderCharts()
   } catch {
-    /* 拦截器已提示 */
+    error.value = summary.value
+      ? '看板刷新失败，已保留上次成功数据。请检查网络后重试。'
+      : '看板数据加载失败，请检查网络后重试。'
   } finally {
     loading.value = false
   }
 }
 
 onMounted(() => {
-  load()
+  isDark.value = document.documentElement.classList.contains('dark')
+  window.addEventListener('fm:theme-changed', onThemeChange)
   window.addEventListener('resize', onResize)
-  // 监听暗色切换,重绘图表
-  darkObserver = new MutationObserver(() => {
-    if (summary.value) {
-      renderTrend(summary.value?.trend || [])
-      renderTop(summary.value?.topExpenses || [])
-    }
-  })
-  darkObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+  load()
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('fm:theme-changed', onThemeChange)
   window.removeEventListener('resize', onResize)
   trendChart?.dispose()
   topChart?.dispose()
-  darkObserver?.disconnect()
 })
 </script>
 
@@ -370,35 +390,95 @@ onBeforeUnmount(() => {
   gap: 20px;
 }
 
-.quick-start-card {
+.dashboard .dashboard-refresh {
+  flex: 0 0 32px;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--fm-border);
+  border-radius: 50%;
+  background: var(--fm-bg-elevated);
+  color: var(--fm-text-2);
+  cursor: pointer;
+}
+.dashboard-refresh:disabled { opacity: 0.55; cursor: wait; }
+.dashboard-error {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 16px;
-  padding: 16px 20px;
-  background: linear-gradient(135deg, rgba(99,102,241,0.08) 0%, rgba(168,85,247,0.06) 100%);
-  border: 1px solid rgba(99,102,241,0.2);
+  padding: 12px 16px;
+  border: 1px solid var(--fm-danger);
+  border-radius: var(--fm-radius-sm);
+  background: var(--fm-danger-soft);
+  color: var(--fm-danger-ink);
+}
+.dashboard-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: 20px;
+}
+.trend-panel, .todo-panel, .secondary-expenses { min-width: 0; }
+.todo-panel .todo-list { margin-top: 0; }
+.todo-line { width: 100%; font: inherit; text-align: left; }
+.chart-md { height: 260px; }
+
+.quick-start-card {
+  display: block;
+  padding: 0;
+  background: var(--fm-bg-elevated);
+  border: 1px solid var(--fm-border-soft);
   border-radius: 12px;
   transition: all 0.2s;
 }
 .quick-start-card:hover {
-  border-color: rgba(99,102,241,0.4);
-  box-shadow: 0 4px 16px rgba(99,102,241,0.1);
+  border-color: var(--fm-border-strong);
+  box-shadow: var(--fm-shadow-xs);
+}
+.quick-start-card summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+.quick-start-card summary::-webkit-details-marker { display: none; }
+.quick-start-card summary::after {
+  content: '展开';
+  margin-left: auto;
+  color: var(--fm-brand-600);
+  font-size: 12px;
+}
+.quick-start-card[open] summary::after { content: '收起'; }
+.qs-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 16px 16px 64px;
+  color: var(--fm-text-2);
+  font-size: 13px;
 }
 .qs-icon {
   flex-shrink: 0;
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
-  color: #fff;
+  background: var(--fm-brand-50);
+  color: var(--fm-brand-600);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px rgba(99,102,241,0.3);
+  box-shadow: none;
 }
-.qs-text { flex: 1; min-width: 0; }
-.qs-title { font-weight: 600; color: var(--fm-text-primary, #1e293b); margin-bottom: 2px; }
-.qs-desc { font-size: 13px; color: var(--fm-text-muted, #64748b); }
+.qs-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.qs-title { font-weight: 600; color: var(--fm-text-1); margin-bottom: 2px; }
+.qs-desc { font-size: 13px; color: var(--fm-text-2); }
 
 /* 待办卡(独立的样式,与其他统计卡协调) */
 .stat-todo {
@@ -464,11 +544,11 @@ onBeforeUnmount(() => {
 }
 .todo-line.has-todo {
   background: var(--fm-bg-elevated);
-  border-color: var(--tone-border);
+  border-color: var(--fm-border-strong);
 }
 .todo-label { display: inline-flex; align-items: center; gap: 8px; }
 .todo-dot { color: var(--fm-text-3); }
-.todo-line.has-todo .todo-dot { color: var(--tone-color); }
+.todo-line.has-todo .todo-dot { color: var(--fm-brand-600); }
 .todo-badge {
   min-width: 26px;
   height: 22px;
@@ -485,10 +565,10 @@ onBeforeUnmount(() => {
   border: 1px solid var(--fm-border-soft);
 }
 .todo-line.has-todo .todo-badge {
-  background: var(--tone-color);
+  background: var(--fm-brand-600);
   color: #fff;
   border-color: transparent;
-  box-shadow: 0 2px 6px -2px var(--tone-glow);
+  box-shadow: none;
 }
 
 /* tone 调色板 */
@@ -502,13 +582,15 @@ html.dark .tone-success { --tone-color: #34d399; }
 html.dark .tone-danger  { --tone-color: #f87171; }
 
 /* 图表区 */
-.chart-row {
-  display: grid;
-  grid-template-columns: 3fr 2fr;
-  gap: 20px;
-}
-@media (max-width: 1023px) { .chart-row { grid-template-columns: 1fr; } }
 .chart { width: 100%; }
 .chart-lg { height: 340px; }
 @media (max-width: 1023px) { .chart-lg { height: 280px; } }
+@media (max-width: 1023px) {
+  .dashboard-workspace { grid-template-columns: 1fr; }
+  .qs-content { padding-left: 16px; }
+}
+@media (max-width: 639px) {
+  .dashboard-error, .qs-content { align-items: flex-start; flex-direction: column; }
+  .qs-icon { width: 36px; height: 36px; }
+}
 </style>

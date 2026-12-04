@@ -15,6 +15,7 @@
     "src/components/ThemeToggle.vue",
     "src/components/PageHeader.vue",
     "src/layout/MainLayout.vue",
-    "src/views/Login.vue"
+    "src/views/Login.vue",
+    "src/views/Dashboard.vue"
   ]
 }
