@@ -25,6 +25,7 @@ const rowsFor = (periodId, suffix = '') => ({
   balanceCheck: { asset: 1000, liabilityEquity: 1000, balanced: true },
 })
 let scenario = { kind: 'success', payload: rowsFor(2) }
+let periodFailure = false
 const reportRequests = []
 const browser = await puppeteer.launch({
   executablePath: CHROME, headless: 'new',
@@ -42,6 +43,10 @@ try {
   page.on('request', async (request) => {
     const url = new URL(request.url())
     if (url.pathname === '/api/v1/periods') {
+      if (periodFailure) {
+        await request.respond({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 500, message: '模拟期间列表失败' }) })
+        return
+      }
       await request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 0, data: { list: periods, tenantStatus: 1, startYear: 2026, startMonth: 1 } }) })
       return
     }
@@ -176,6 +181,17 @@ try {
     check('未选择期间显示独立提示', false, '期间选择器不可清空')
     check('清空期间不发送空 periodId 请求', false, '期间选择器不可清空')
   }
+
+  periodFailure = true
+  await page.goto(`${WEB}/reports/balance-sheet`, { waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('.report-retry', { visible: true })
+  const periodError = await page.$eval('.bs-page', (element) => element.textContent || '')
+  check('期间列表失败显示可恢复错误', periodError.includes('加载失败') && !periodError.includes('该期间暂无业务数据'), periodError.slice(-300))
+  periodFailure = false
+  scenario = { kind: 'success', payload: rowsFor(2, '期间恢复') }
+  await page.click('.report-retry')
+  await page.waitForFunction(() => document.querySelector('.bs-table')?.textContent?.includes('货币资金期间恢复'), { timeout: 4000 }).catch(() => {})
+  check('期间列表失败后重试重新加载期间和报表', await page.$eval('.bs-table', (element) => element.textContent?.includes('货币资金期间恢复') || false))
   check('资产负债表无未处理运行时错误', runtimeErrors.length === 0, runtimeErrors.slice(0, 3).join(' | '))
 } finally {
   await browser.close()

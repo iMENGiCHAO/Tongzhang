@@ -39,7 +39,7 @@
 
       <div v-if="error && hasData" class="report-error" role="alert">
         <span>{{ error }}</span>
-        <el-button class="report-retry" size="small" :loading="loading" @click="loadData">重试</el-button>
+        <el-button class="report-retry" size="small" :loading="loading || periodLoading" @click="retryLoad">重试</el-button>
       </div>
       <el-table v-loading="loading" :data="displayRows" class="bs-table">
         <el-table-column label="资产项目" min-width="220">
@@ -80,13 +80,13 @@
             <template #action>
               <div class="state-actions">
                 <el-button class="report-entry" type="primary" @click="$router.push('/vouchers/new')">去录入凭证</el-button>
-                <el-button class="report-retry" :loading="loading" @click="loadData">重新查询</el-button>
+                <el-button class="report-retry" :loading="loading || periodLoading" @click="retryLoad">重新查询</el-button>
               </div>
             </template>
           </EmptyState>
           <EmptyState v-else-if="viewState === 'error'" :title="errorKind === 'permission' ? '暂无查看权限' : '资产负债表加载失败'" :description="error">
             <template #action>
-              <el-button v-if="errorKind !== 'permission'" class="report-retry" type="primary" :loading="loading" @click="loadData">重试</el-button>
+              <el-button v-if="errorKind !== 'permission'" class="report-retry" type="primary" :loading="loading || periodLoading" @click="retryLoad">重试</el-button>
             </template>
           </EmptyState>
           <EmptyState v-else title="正在加载报表" description="正在读取当前期间的财务数据" />
@@ -213,6 +213,15 @@ async function loadData() {
   } finally {
     if (seq === requestSeq) loading.value = false
   }
+}
+
+async function retryLoad() {
+  if (periodId.value) {
+    await loadData()
+    return
+  }
+  await loadPeriods()
+  if (periodId.value && !error.value) await loadData()
 }
 
 function setLoadError(reason: unknown, requestedId?: number) {
