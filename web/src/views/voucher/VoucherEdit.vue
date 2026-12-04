@@ -43,9 +43,10 @@
       </el-form>
     </SectionCard>
 
-    <SectionCard title="分录明细" sub="至少 2 行,借贷必平,辅助核算按科目要求自动加载" class="voucher-card">
+    <div class="entry-workspace" :class="{ 'with-attachments': attachmentVoucherId }">
+    <SectionCard title="分录明细" sub="至少 2 行,借贷必平,辅助核算按科目要求自动加载" class="voucher-card entry-panel">
       <template #actions>
-        <el-button :icon="Plus" size="small" @click="addRow">添加分录</el-button>
+        <el-button class="mobile-add-entry" :icon="Plus" size="small" @click="addRow">添加分录</el-button>
       </template>
 
       <div class="entry-scroll">
@@ -169,7 +170,85 @@
           </el-table-column>
         </el-table>
       </div>
+
+      <div class="mobile-entry-list">
+        <article v-for="(row, index) in entries" :id="`mobile-entry-${index}`" :key="index" class="mobile-entry-card">
+          <div class="mobile-entry-head">
+            <strong>分录 {{ index + 1 }}</strong>
+            <div class="mobile-entry-actions">
+              <button type="button" class="row-btn" @click="insertRow(index)">插入</button>
+              <button type="button" class="row-btn danger mobile-remove-entry" :disabled="entries.length <= 2" @click="removeRow(index)">删除</button>
+            </div>
+          </div>
+          <label class="mobile-field"><span>摘要</span>
+            <el-autocomplete v-model="row.summary" :fetch-suggestions="querySummary" placeholder="本行摘要(可联想)" maxlength="200" class="summary-auto" />
+          </label>
+          <label class="mobile-field"><span>会计科目</span>
+            <el-select v-model="row.subjectId" class="subject-select" filterable placeholder="选择末级科目" @change="(value: number) => onSubjectChange(row, value)">
+              <el-option v-for="s in leafSubjects" :key="s.id" :label="`${s.code} ${s.name}`" :value="s.id" />
+            </el-select>
+          </label>
+          <div class="mobile-amount-grid">
+            <label class="mobile-field mobile-debit"><span>借方金额</span>
+              <el-input-number v-model="row.debit" :precision="2" :step="100" :min="0" :max="9999999999" controls-position="right" @change="onDebitChange(row)" />
+            </label>
+            <label class="mobile-field mobile-credit"><span>贷方金额</span>
+              <el-input-number v-model="row.credit" :precision="2" :step="100" :min="0" :max="9999999999" controls-position="right" @change="onCreditChange(row)" />
+            </label>
+          </div>
+          <label v-if="subjectOf(row)?.assist?.partner" class="mobile-field"><span>往来单位</span>
+            <el-select v-model="row.partnerId" class="partner-select" filterable clearable placeholder="往来单位">
+              <el-option v-for="p in partners" :key="p.id" :label="p.name" :value="p.id" />
+            </el-select>
+          </label>
+          <label v-if="subjectOf(row)?.assist?.department" class="mobile-field"><span>部门</span>
+            <el-select v-model="row.departmentId" class="department-select" clearable placeholder="部门">
+              <el-option v-for="d in departments" :key="d.id" :label="d.name" :value="d.id" />
+            </el-select>
+          </label>
+          <label v-if="subjectOf(row)?.assist?.project" class="mobile-field"><span>项目</span>
+            <el-select v-model="row.projectId" class="project-select" clearable placeholder="项目">
+              <el-option v-for="p in projects" :key="p.id" :label="p.name" :value="p.id" />
+            </el-select>
+          </label>
+          <div v-if="isCash(row)" class="mobile-settle">
+            <label class="mobile-field"><span>结算方式</span>
+              <el-select v-model="row.settleType" class="settle-type-select" clearable placeholder="结算方式">
+                <el-option v-for="t in SETTLE_TYPES" :key="t" :label="t" :value="t" />
+              </el-select>
+            </label>
+            <label class="mobile-field"><span>票据号</span>
+              <el-input v-model="row.settleNo" placeholder="票据号" maxlength="60" />
+            </label>
+          </div>
+        </article>
+      </div>
     </SectionCard>
+
+    <!-- 附件与分录处于同一工作区，保存后立即可见。 -->
+    <SectionCard v-if="attachmentVoucherId" title="凭证附件" sub="jpg/png/pdf，单个 ≤10MB" class="attachment-panel">
+      <template #actions>
+        <el-upload
+          :show-file-list="false"
+          :auto-upload="true"
+          accept=".jpg,.jpeg,.png,.pdf"
+          :before-upload="beforeAttachmentUpload"
+          :http-request="doAttachmentUpload"
+        >
+          <el-button type="primary" plain :icon="Paperclip" :loading="attachmentUploading">上传附件</el-button>
+        </el-upload>
+      </template>
+      <div v-if="attachments.length" class="attachment-list">
+        <div v-for="a in attachments" :key="a.id" class="attachment-item">
+          <span class="att-icon"><el-icon><Paperclip /></el-icon></span>
+          <span class="att-name" :title="a.fileName">{{ a.fileName }}</span>
+          <span class="att-size">{{ (a.fileSize / 1024).toFixed(0) }} KB</span>
+          <el-button link type="primary" :icon="Download" @click="downloadAttachment(a)">下载</el-button>
+        </div>
+      </div>
+      <div v-else class="attachment-empty">暂无附件，可上传原始单据影像备查</div>
+    </SectionCard>
+    </div>
 
     <!-- 合计条(渐变 + 突出显示) -->
     <div class="totals-bar" :class="{ 'is-balanced': balanced, 'is-unbalanced': !balanced }">
@@ -197,39 +276,14 @@
         </div>
         <div class="totals-actions">
           <el-button @click="$router.push('/vouchers')">取消</el-button>
-          <el-button type="primary" size="large" :loading="saving" :disabled="!canSave" @click="save">
+          <el-button class="save-voucher" type="primary" size="large" :loading="saving" :disabled="!canSave" @click="save">
             {{ isEdit ? '保存修改' : '保存凭证' }}
           </el-button>
         </div>
       </div>
       <div v-if="!canSave" class="save-hint">{{ saveBlockReason }}</div>
+      <div v-if="saveError" class="save-error" role="alert">{{ saveError }}</div>
     </div>
-
-    <!-- 附件影像:凭证保存后可上传原始单据扫描件(jpg/png/pdf ≤10MB) -->
-    <SectionCard v-if="attachmentVoucherId" title="凭证附件" sub="上传发票/合同等原始单据扫描件, jpg/png/pdf, 单个 ≤10MB">
-      <template #actions>
-        <el-upload
-          :show-file-list="false"
-          :auto-upload="true"
-          accept=".jpg,.jpeg,.png,.pdf"
-          :before-upload="beforeAttachmentUpload"
-          :http-request="doAttachmentUpload"
-        >
-          <el-button type="primary" plain :icon="Paperclip" :loading="attachmentUploading">
-            上传附件
-          </el-button>
-        </el-upload>
-      </template>
-      <div v-if="attachments.length" class="attachment-list">
-        <div v-for="a in attachments" :key="a.id" class="attachment-item">
-          <span class="att-icon"><el-icon><Paperclip /></el-icon></span>
-          <span class="att-name" :title="a.fileName">{{ a.fileName }}</span>
-          <span class="att-size">{{ (a.fileSize / 1024).toFixed(0) }} KB</span>
-          <el-button link type="primary" :icon="Download" @click="downloadAttachment(a)">下载</el-button>
-        </div>
-      </div>
-      <div v-else class="attachment-empty">暂无附件,可上传原始单据影像备查</div>
-    </SectionCard>
   </div>
 </template>
 
@@ -269,6 +323,7 @@ interface EntryRow {
 
 const pageLoading = ref(false)
 const saving = ref(false)
+const saveError = ref('')
 const head = reactive({
   word: '记',
   date: dayjs().format('YYYY-MM-DD'),
@@ -387,10 +442,10 @@ async function loadBase() {
     partners.value = (partnerRes as any).list || []
   } catch { /* ignore */ }
   try {
-    departments.value = ((await departmentList()) as any) || []
+    departments.value = ((await departmentList()) as any)?.list || []
   } catch { /* ignore */ }
   try {
-    projects.value = ((await projectList()) as any) || []
+    projects.value = ((await projectList()) as any)?.list || []
   } catch { /* ignore */ }
 }
 
@@ -443,6 +498,7 @@ function buildPayload() {
 }
 
 async function save() {
+  saveError.value = ''
   if (!head.date) {
     ElMessage.warning('请选择凭证日期')
     return
@@ -469,7 +525,7 @@ async function save() {
       router.push('/vouchers')
     }
   } catch {
-    /* 拦截器已提示 */
+    saveError.value = '保存失败，当前分录已保留。请检查网络后重试。'
   } finally {
     saving.value = false
   }
@@ -667,6 +723,15 @@ onMounted(async () => {
 .voucher-edit { display: flex; flex-direction: column; gap: 18px; }
 .summary-auto { width: 100%; }
 .voucher-card { margin-bottom: 0; }
+.entry-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.entry-workspace.with-attachments { grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); }
+.entry-panel, .attachment-panel { min-width: 0; }
+.mobile-entry-list { display: none; }
 
 .head-form { margin-bottom: -16px; }
 .head-form :deep(.el-form-item) { margin-right: 24px; }
@@ -788,14 +853,53 @@ onMounted(async () => {
   gap: 4px;
 }
 .save-hint::before { content: '⚠'; }
+.save-error {
+  margin-top: 10px;
+  color: var(--fm-danger);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@media (max-width: 1023px) {
+  .entry-workspace, .entry-workspace.with-attachments { grid-template-columns: minmax(0, 1fr); }
+}
 
 @media (max-width: 767px) {
+  .voucher-edit { padding-bottom: 300px; }
   .head-form { display: flex; flex-direction: column; }
   .head-form :deep(.el-form-item) { margin-right: 0; width: 100%; }
   .head-form :deep(.el-form-item .el-input),
   .head-form :deep(.el-form-item .el-select),
   .head-form :deep(.el-form-item .el-date-editor) { width: 100% !important; }
-  .totals-bar { padding: 14px 16px; }
+  .entry-scroll { display: none; }
+  .mobile-entry-list { display: flex; flex-direction: column; gap: 14px; }
+  .mobile-entry-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid var(--fm-border-soft);
+    border-radius: var(--fm-radius-sm);
+    background: var(--fm-bg-elevated);
+  }
+  .mobile-entry-head, .mobile-entry-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .mobile-entry-head { color: var(--fm-text-1); font-size: 14px; }
+  .mobile-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--fm-text-2); font-size: 12px; }
+  .mobile-field :deep(.el-select), .mobile-field :deep(.el-input-number) { width: 100%; }
+  .mobile-amount-grid, .mobile-settle { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .totals-bar {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    z-index: 30;
+    padding: 12px 14px;
+  }
+  .totals-inner { gap: 10px; }
+  .total-item { flex-direction: column; gap: 2px; }
+  .total-value { font-size: 14px; }
+  .total-divider { display: none; }
+  .balance-pill { padding: 2px 6px; font-size: 11px; }
   .totals-actions { width: 100%; margin-left: 0; }
   .totals-actions > * { flex: 1; }
 }
