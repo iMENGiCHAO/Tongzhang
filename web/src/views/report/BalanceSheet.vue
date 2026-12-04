@@ -1,5 +1,5 @@
 <template>
-  <div class="bs-page">
+  <div class="bs-page" :aria-busy="loading || periodLoading">
     <PageHeader
       :icon="Notebook"
       icon-tone="brand"
@@ -12,10 +12,14 @@
           class="period-select"
           placeholder="请选择会计期间"
           :loading="periodLoading"
+          clearable
           @change="loadData"
         >
           <el-option v-for="p in periods" :key="p.id" :value="p.id" :label="periodLabel(p)" />
         </el-select>
+        <button v-if="periodId" type="button" class="report-refresh" aria-label="重新查询资产负债表" :disabled="loading" @click="loadData">
+          <el-icon><Refresh /></el-icon>
+        </button>
         <el-button :icon="Download" @click="onExport" :loading="exporting">导出Excel</el-button>
         <el-button type="primary" :icon="Printer" :disabled="!hasData" @click="doPrint">打印</el-button>
       </template>
@@ -23,9 +27,9 @@
 
     <SectionCard :padless="true" class="bs-card">
       <template #actions>
-        <el-tag v-if="check" :type="check.balanced ? 'success' : 'danger'" effect="plain" class="check-pill">
-          <el-icon :size="12"><CircleCheckFilled v-if="check.balanced" /><WarningFilled v-else /></el-icon>
-          {{ check.balanced ? '试算平衡' : '借贷不平衡' }}
+        <el-tag v-if="visibleCheck" :type="visibleCheck.balanced ? 'success' : 'danger'" effect="plain" class="check-pill">
+          <el-icon :size="12"><CircleCheckFilled v-if="visibleCheck.balanced" /><WarningFilled v-else /></el-icon>
+          {{ visibleCheck.balanced ? '试算平衡' : '借贷不平衡' }}
         </el-tag>
       </template>
       <template #title>
@@ -33,7 +37,11 @@
         <span v-if="currentPeriod" class="bs-period">{{ currentPeriod.year }} 年 {{ currentPeriod.month }} 月</span>
       </template>
 
-      <el-table v-loading="loading" :data="mergedRows" class="bs-table">
+      <div v-if="error && hasData" class="report-error" role="alert">
+        <span>{{ error }}</span>
+        <el-button class="report-retry" size="small" :loading="loading" @click="loadData">重试</el-button>
+      </div>
+      <el-table v-loading="loading" :data="displayRows" class="bs-table">
         <el-table-column label="资产项目" min-width="220">
           <template #default="{ row }">
             <div
@@ -67,14 +75,28 @@
           </template>
         </el-table-column>
         <template #empty>
-          <EmptyState title="暂无数据" description="请选择会计期间后查询" />
+          <EmptyState v-if="viewState === 'unselected'" title="请选择会计期间" description="选择需要查看的会计期间后再查询" />
+          <EmptyState v-else-if="viewState === 'empty'" title="该期间暂无业务数据" description="当前期间没有可用于生成资产负债表的业务记录">
+            <template #action>
+              <div class="state-actions">
+                <el-button class="report-entry" type="primary" @click="$router.push('/vouchers/new')">去录入凭证</el-button>
+                <el-button class="report-retry" :loading="loading" @click="loadData">重新查询</el-button>
+              </div>
+            </template>
+          </EmptyState>
+          <EmptyState v-else-if="viewState === 'error'" :title="errorKind === 'permission' ? '暂无查看权限' : '资产负债表加载失败'" :description="error">
+            <template #action>
+              <el-button v-if="errorKind !== 'permission'" class="report-retry" type="primary" :loading="loading" @click="loadData">重试</el-button>
+            </template>
+          </EmptyState>
+          <EmptyState v-else title="正在加载报表" description="正在读取当前期间的财务数据" />
         </template>
       </el-table>
 
       <el-alert
-        v-if="check"
+        v-if="visibleCheck"
         class="balance-alert"
-        :type="check.balanced ? 'success' : 'error'"
+        :type="visibleCheck.balanced ? 'success' : 'error'"
         :closable="false"
         show-icon
         :title="balanceTitle"
@@ -85,8 +107,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
-import { Printer, Notebook, CircleCheckFilled, WarningFilled, Download } from '@element-plus/icons-vue'
+import { ElMessage, ElLoading } from 'element-plus'
+import { Printer, Notebook, CircleCheckFilled, WarningFilled, Download, Refresh } from '@element-plus/icons-vue'
 import { exportExcel } from '@/utils/exporter'
 import { periodList, reportBalanceSheet } from '@/api/modules'
 import { fmtMoney, PERIOD_STATUS, printHtml, toNum } from '@/utils/format'
@@ -96,6 +118,7 @@ import SectionCard from '@/components/SectionCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
 const auth = useAuthStore()
+const vLoading = ElLoading.directive
 
 const periods = ref<any[]>([])
 const periodId = ref<number | null>(null)
@@ -123,9 +146,21 @@ async function onExport() {
 const loading = ref(false)
 const rows = ref<any[]>([])
 const check = ref<any>(null)
+const loadedPeriodId = ref<number | null>(null)
+const error = ref('')
+const errorKind = ref<'permission' | 'request' | ''>('')
+let requestSeq = 0
 
 const currentPeriod = computed(() => periods.value.find((p: any) => p.id === periodId.value) || null)
-const hasData = computed(() => rows.value.length > 0)
+const hasLoadedPeriod = computed(() => loadedPeriodId.value !== null && loadedPeriodId.value === periodId.value)
+const hasData = computed(() => hasLoadedPeriod.value && rows.value.length > 0)
+const visibleCheck = computed(() => hasData.value ? check.value : null)
+const viewState = computed<'loading' | 'unselected' | 'empty' | 'error' | 'ready'>(() => {
+  if (!periodId.value && !error.value) return periodLoading.value ? 'loading' : 'unselected'
+  if (error.value) return 'error'
+  if (loading.value || periodLoading.value || !hasLoadedPeriod.value) return 'loading'
+  return hasData.value ? 'ready' : 'empty'
+})
 
 function periodLabel(p: any): string {
   return `${p.year}-${String(p.month).padStart(2, '0')}(${PERIOD_STATUS[p.status] ?? '未知状态'})`
@@ -144,31 +179,54 @@ function pickDefaultPeriodId(list: any[]): number | null {
 
 async function loadPeriods() {
   periodLoading.value = true
+  error.value = ''
+  errorKind.value = ''
   try {
     const res: any = await periodList()
     periods.value = res?.list || []
     if (periods.value.length && !periodId.value) {
       periodId.value = pickDefaultPeriodId(periods.value)
     }
-  } catch {
-    /* 拦截器已提示 */
+  } catch (reason) {
+    setLoadError(reason)
   } finally {
     periodLoading.value = false
   }
 }
 
 async function loadData() {
-  if (!periodId.value) return
+  const seq = ++requestSeq
+  if (!periodId.value) { loading.value = false; return }
+  const requestedId = periodId.value
+  error.value = ''
+  errorKind.value = ''
   loading.value = true
   try {
-    const res: any = await reportBalanceSheet(periodId.value as number)
+    const res: any = await reportBalanceSheet(requestedId)
+    if (seq !== requestSeq) return
     rows.value = res?.rows || []
     check.value = res?.balanceCheck || null
-  } catch {
-    /* 拦截器已提示 */
+    loadedPeriodId.value = requestedId
+  } catch (reason) {
+    if (seq !== requestSeq) return
+    setLoadError(reason, requestedId)
   } finally {
-    loading.value = false
+    if (seq === requestSeq) loading.value = false
   }
+}
+
+function setLoadError(reason: unknown, requestedId?: number) {
+  const payload = reason as { response?: { status?: number; data?: { code?: number } }; code?: number }
+  const status = Number(payload?.response?.status || payload?.response?.data?.code || payload?.code || 0)
+  errorKind.value = status === 403 ? 'permission' : 'request'
+  if (status === 403) {
+    error.value = '您没有查看资产负债表的权限，请联系账套管理员。'
+    return
+  }
+  const retained = requestedId !== undefined && loadedPeriodId.value === requestedId && rows.value.length > 0
+  error.value = retained
+    ? '资产负债表刷新失败，已保留上次成功数据。请重试。'
+    : '资产负债表加载失败，请检查网络后重试。'
 }
 
 function splitRows(): { left: any[]; right: any[] } {
@@ -190,12 +248,13 @@ const mergedRows = computed(() => {
   }
   return out
 })
+const displayRows = computed(() => hasLoadedPeriod.value ? mergedRows.value : [])
 
 const balanceTitle = computed(() => {
-  if (!check.value) return ''
-  const a = fmtMoney(check.value.asset)
-  const b = fmtMoney(check.value.liabilityEquity)
-  return check.value.balanced
+  if (!visibleCheck.value) return ''
+  const a = fmtMoney(visibleCheck.value.asset)
+  const b = fmtMoney(visibleCheck.value.liabilityEquity)
+  return visibleCheck.value.balanced
     ? `√ 试算平衡:资产总额 = 负债及权益总额 ${a}`
     : `借贷不平衡:资产总额 ${a},负债及权益总额 ${b}`
 })
@@ -250,6 +309,31 @@ onMounted(async () => {
 <style scoped>
 .bs-page { display: flex; flex-direction: column; gap: 18px; }
 .period-select { width: 240px; }
+.report-refresh {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--fm-border);
+  border-radius: var(--fm-radius-sm);
+  background: var(--fm-bg-elevated);
+  color: var(--fm-text-2);
+  cursor: pointer;
+}
+.report-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 16px 24px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--fm-danger);
+  border-radius: var(--fm-radius-sm);
+  background: var(--fm-danger-soft);
+  color: var(--fm-danger-ink);
+}
+.state-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
 .bs-period {
   margin-left: 12px;
   font-size: 12px;

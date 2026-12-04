@@ -597,6 +597,8 @@ export function adaptReportRows(d: any, kind: 'balance-sheet' | 'income' | 'summ
     const aT = pickNumber(bc.asset, assetsTotal)
     const leT = pickNumber(bc.liabilityEquity, liabTotal + equityTotal)
     return {
+      rows: raw,
+      balanceCheck: d.balanceCheck || null,
       period: '2026-02-28',
       assets,
       liab,

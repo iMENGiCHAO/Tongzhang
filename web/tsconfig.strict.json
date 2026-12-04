@@ -18,6 +18,7 @@
     "src/views/Login.vue",
     "src/views/Dashboard.vue",
     "src/views/voucher/VoucherList.vue",
-    "src/views/voucher/VoucherEdit.vue"
+    "src/views/voucher/VoucherEdit.vue",
+    "src/views/report/BalanceSheet.vue"
   ]
 }
