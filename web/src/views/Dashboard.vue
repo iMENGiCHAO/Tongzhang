@@ -144,7 +144,7 @@ let topChart: EChartsInstance | null = null
 const isDark = computed(() => document.documentElement.classList.contains('dark'))
 
 const profit = computed(() => Number(summary.value?.currentPeriod?.netProfit ?? 0))
-const profitTone = computed(() => (profit.value >= 0 ? 'success' : 'danger') as const)
+const profitTone = computed<'success' | 'danger'>(() => (profit.value >= 0 ? 'success' : 'danger'))
 const profitSub = computed(() =>
   profit.value >= 0 ? '盈利状态良好,继续保持' : '本期亏损,关注成本结构',
 )

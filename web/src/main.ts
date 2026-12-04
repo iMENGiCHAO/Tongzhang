@@ -4,6 +4,8 @@ import * as Icons from '@element-plus/icons-vue'
 import App from './App.vue'
 import router from './router'
 import * as FmComponents from './components'
+// 先加载 Element Plus 官方暗色变量，再由自有 token 做品牌映射。
+import 'element-plus/theme-chalk/dark/css-vars.css'
 import './style.css'
 
 // Element Plus 组件/样式改为按需引入:由 vite.config.ts 的

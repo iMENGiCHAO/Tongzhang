@@ -2,17 +2,19 @@
   <el-container class="layout">
     <!-- ==================== 桌面侧栏 ==================== -->
     <el-aside v-if="!isMobile" :width="collapsed ? '76px' : '244px'" class="aside fm-no-print">
-      <div class="logo" @click="$router.push('/dashboard')">
-        <div class="logo-mark">
-          <span class="logo-mark-text">财</span>
-          <span class="logo-mark-pulse" />
-        </div>
-        <transition name="fm-fade">
-          <div v-if="!collapsed" class="logo-text">
-            <div class="logo-title">智云 · 财务</div>
-            <div class="logo-sub">{{ auth.currentTenantName || '未选择账套' }}</div>
+      <div class="logo">
+        <button type="button" class="logo-home" aria-label="返回经营看板" @click="$router.push('/dashboard')">
+          <div class="logo-mark">
+            <span class="logo-mark-text">财</span>
+            <span class="logo-mark-pulse" />
           </div>
-        </transition>
+          <transition name="fm-fade">
+            <div v-if="!collapsed" class="logo-text">
+              <div class="logo-title">通账 Tongzhang Books</div>
+              <div class="logo-sub">{{ auth.currentTenantName || '未选择账套' }}</div>
+            </div>
+          </transition>
+        </button>
         <button v-if="!collapsed" class="logo-collapse" @click.stop="collapsed = true" title="收起侧栏">
           <el-icon :size="14"><Fold /></el-icon>
         </button>
@@ -29,7 +31,7 @@
           <template v-for="group in visibleGroups" :key="group.label">
             <div v-if="!collapsed" class="menu-group-label">{{ group.label }}</div>
             <template v-for="item in group.items" :key="item.title">
-              <el-menu-item v-if="!item.children" :index="item.path">
+              <el-menu-item v-if="!item.children" :index="item.path || ''">
                 <el-icon><component :is="item.icon" /></el-icon>
                 <template #title>
                   <span class="menu-label">{{ item.title }}</span>
@@ -61,9 +63,9 @@
     <el-container class="right">
       <el-header height="64px" class="header fm-no-print">
         <!-- 移动端汉堡按钮 -->
-        <el-button v-if="isMobile" text class="hamburger" @click="drawerOpen = true">
+        <button v-if="isMobile" type="button" class="hamburger" aria-label="打开导航菜单" @click="drawerOpen = true">
           <el-icon :size="20"><Expand /></el-icon>
-        </el-button>
+        </button>
 
         <!-- 桌面折叠按钮 -->
         <button v-else class="fold-btn" @click="collapsed = !collapsed" :title="collapsed ? '展开侧栏' : '收起侧栏'">
@@ -139,7 +141,7 @@
             <span class="logo-mark-text">财</span>
           </div>
           <div class="logo-text">
-            <div class="logo-title">智云 · 财务</div>
+            <div class="logo-title">通账 Tongzhang Books</div>
             <div class="logo-sub">{{ auth.currentTenantName || '未选择账套' }}</div>
           </div>
         </div>
@@ -154,7 +156,7 @@
             <template v-for="group in visibleGroups" :key="group.label">
               <div class="menu-group-label">{{ group.label }}</div>
               <template v-for="item in group.items" :key="item.title">
-                <el-menu-item v-if="!item.children" :index="item.path">
+                <el-menu-item v-if="!item.children" :index="item.path || ''">
                   <el-icon><component :is="item.icon" /></el-icon>
                   <template #title>{{ item.title }}</template>
                 </el-menu-item>
@@ -489,11 +491,24 @@ html.dark .aside::before {
   gap: 12px;
   padding: 18px 18px;
   border-bottom: 1px solid var(--fm-border-soft);
-  cursor: pointer;
+  cursor: default;
   min-height: 72px;
   transition: background var(--fm-dur-base) var(--fm-ease);
 }
 .logo:hover { background: var(--fm-bg-muted); }
+.logo-home {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 
 .logo-mark {
   position: relative;

@@ -31,13 +31,11 @@
       </FilterBar>
 
       <el-table
-        ref="tableRef"
         v-loading="loading"
-        :data="tree"
+        :data="visibleTree"
         row-key="id"
         :tree-props="{ children: 'children' }"
         default-expand-all
-        :filter-node-method="filterNode"
         class="subject-table"
       >
         <el-table-column prop="code" label="科目编码" width="160">
@@ -84,8 +82,8 @@
         </el-table-column>
         <el-table-column label="操作" width="100" align="right" fixed="right">
           <template #default="{ row }">
-            <button v-if="row.status === 1" class="action-btn danger" @click="toggleStatus(row)">停用</button>
-            <button v-else class="action-btn" @click="toggleStatus(row)">启用</button>
+            <button v-if="row.status === 1" class="action-btn danger" @click="toggleStatus(row as SubjectNode)">停用</button>
+            <button v-else class="action-btn" @click="toggleStatus(row as SubjectNode)">启用</button>
           </template>
         </el-table-column>
         <template #empty>
@@ -121,9 +119,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import type { FormInstance, FormRules, TableInstance } from 'element-plus'
+import type { FormInstance, FormRules } from 'element-plus'
 import { Plus, Refresh, Search, Menu, InfoFilled, WarningFilled, Download } from '@element-plus/icons-vue'
 import { exportExcel } from '@/utils/exporter'
 import { createSubject, subjectTree, updateSubject } from '@/api/modules'
@@ -138,7 +136,6 @@ const loading = ref(false)
 const tree = ref<SubjectNode[]>([])
 const flat = ref<SubjectNode[]>([])
 const keyword = ref('')
-const tableRef = ref<TableInstance>()
 const exporting = ref(false)
 
 async function onExport() {
@@ -172,12 +169,16 @@ async function load() {
 
 onMounted(load)
 
-watch(keyword, (v) => tableRef.value?.filter(v as never))
-
-function filterNode(value: string, data: SubjectNode) {
-  if (!value) return true
-  return (data.code || '').includes(value) || (data.name || '').includes(value)
+function filterSubjects(nodes: SubjectNode[], value: string): SubjectNode[] {
+  if (!value) return nodes
+  return nodes.flatMap((node) => {
+    const children = filterSubjects(node.children || [], value)
+    const matched = (node.code || '').includes(value) || (node.name || '').includes(value)
+    return matched || children.length ? [{ ...node, children }] : []
+  })
 }
+
+const visibleTree = computed(() => filterSubjects(tree.value, keyword.value.trim()))
 
 function hasAnyAssist(assist?: Record<string, boolean> | null) {
   if (!assist) return false

@@ -35,6 +35,7 @@ function loadJson<T>(key: string, fallback: T): T {
 export const useAuthStore = defineStore('auth', {
   state: () => ({
     token: localStorage.getItem('fm_token') || '',
+    refreshToken: localStorage.getItem('fm_refresh') || '',
     user: loadJson<AuthUser | null>('fm_user', null),
     tenants: loadJson<TenantBrief[]>('fm_tenants', []),
     currentTenantId: localStorage.getItem('fm_tenant_id') || '',

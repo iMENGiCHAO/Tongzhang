@@ -301,7 +301,7 @@ import {
   tenantCreate,
   tenantMyList,
   userCreate,
-  userList,
+  userList as fetchUserList,
   userResetPassword,
   userUpdate,
   departmentList,
@@ -318,7 +318,7 @@ const uQuery = reactive({ page: 1, pageSize: 10, keyword: '' })
 async function loadUsers() {
   uLoading.value = true
   try {
-    const res: any = await userList({
+    const res: any = await fetchUserList({
       page: uQuery.page,
       pageSize: uQuery.pageSize,
       keyword: uQuery.keyword.trim() || undefined,

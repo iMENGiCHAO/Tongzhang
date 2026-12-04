@@ -44,7 +44,6 @@ jobs:
 
       - name: 安装依赖(含 prisma generate)
         run: |
-          pnpm install --frozen-lockfile || true
           pnpm approve-builds --all || true
           pnpm install --frozen-lockfile
 
@@ -94,9 +93,13 @@ jobs:
 
       - name: 安装依赖
         run: |
-          pnpm install --frozen-lockfile || true
           pnpm approve-builds --all || true
           pnpm install --frozen-lockfile
+
+      - name: 类型检查(历史基线 + 严格覆盖)
+        run: |
+          pnpm typecheck
+          pnpm typecheck:strict
 
       - name: 生产构建
         run: pnpm build
@@ -118,14 +121,12 @@ jobs:
       - name: 安装后端依赖(供许可证扫描)
         working-directory: server
         run: |
-          pnpm install --frozen-lockfile || true
           pnpm approve-builds --all || true
           pnpm install --frozen-lockfile
 
       - name: 安装前端依赖(供许可证扫描)
         working-directory: web
         run: |
-          pnpm install --frozen-lockfile || true
           pnpm approve-builds --all || true
           pnpm install --frozen-lockfile
 

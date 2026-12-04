@@ -394,8 +394,8 @@ function search() {
 }
 
 /** 展开行时按需加载分录(性能优化:列表不再全量带 entries) */
-async function onExpand(row: any, expanded: any[]) {
-  if (!expanded.length) return
+async function onExpand(row: any, expanded: any[] | boolean) {
+  if (!Array.isArray(expanded) || !expanded.length) return
   if (row.entries && row.entries.length) return
   row.__loadingEntries = true
   try {

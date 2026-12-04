@@ -106,8 +106,8 @@ function moneyFmt(_row: any, _col: any, val: any): string {
 }
 
 const SUM_KEYS = ['openDebit', 'openCredit', 'debit', 'credit', 'ytdDebit', 'ytdCredit', 'closeDebit', 'closeCredit']
-function summaryMethod({ columns }: any): (string | number)[] {
-  const out: (string | number)[] = []
+function summaryMethod({ columns }: any): string[] {
+  const out: string[] = []
   columns.forEach((_c: any, i: number) => {
     if (i === 0) { out.push('合计'); return }
     if (i === 1) { out.push(''); return }

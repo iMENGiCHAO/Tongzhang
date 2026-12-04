@@ -57,8 +57,7 @@ const client = axios.create({
 client.interceptors.request.use((config) => {
   const token = localStorage.getItem('fm_token')
   if (token) {
-    config.headers = config.headers || {}
-    ;(config.headers as Record<string, unknown>).Authorization = `Bearer ${token}`
+    config.headers.set('Authorization', `Bearer ${token}`)
   }
   return config
 })

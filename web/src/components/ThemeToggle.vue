@@ -1,6 +1,13 @@
 <!-- ThemeToggle:亮/暗主题切换按钮 -->
 <template>
-  <button class="theme-toggle" :title="isDark ? '切换为亮色' : '切换为暗色'" @click="toggle">
+  <button
+    type="button"
+    class="theme-toggle"
+    :title="isDark ? '切换为亮色' : '切换为暗色'"
+    :aria-label="isDark ? '切换为亮色主题' : '切换为暗色主题'"
+    :aria-pressed="isDark"
+    @click="toggle"
+  >
     <transition name="theme-icon" mode="out-in">
       <el-icon v-if="isDark" :size="18" key="sun"><Sunny /></el-icon>
       <el-icon v-else :size="18" key="moon"><Moon /></el-icon>
@@ -11,15 +18,13 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { Sunny, Moon } from '@element-plus/icons-vue'
+import { applyTheme, prefersDarkTheme } from '@/utils/theme'
 
 const isDark = ref(false)
-const STORAGE_KEY = 'fm_theme'
 
 function apply(dark: boolean) {
   isDark.value = dark
-  if (dark) document.documentElement.classList.add('dark')
-  else document.documentElement.classList.remove('dark')
-  try { localStorage.setItem(STORAGE_KEY, dark ? 'dark' : 'light') } catch { /* noop */ }
+  applyTheme(dark)
 }
 
 function toggle() {
@@ -27,11 +32,7 @@ function toggle() {
 }
 
 onMounted(() => {
-  let saved: string | null = null
-  try { saved = localStorage.getItem(STORAGE_KEY) } catch { /* noop */ }
-  if (saved === 'dark') apply(true)
-  else if (saved === 'light') apply(false)
-  else apply(window.matchMedia('(prefers-color-scheme: dark)').matches)
+  apply(prefersDarkTheme())
 })
 </script>
 

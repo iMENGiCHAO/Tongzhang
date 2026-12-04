@@ -96,6 +96,7 @@ import {
   closingDepreciation,
   closingClose,
   closingUnClose,
+  periodList,
 } from '@/api/modules'
 import { fmtMoney, PERIOD_STATUS } from '@/utils/format'
 import { Calendar, InfoFilled, Operation, CircleCheckFilled, CircleCloseFilled, WarningFilled } from '@element-plus/icons-vue'
@@ -133,7 +134,7 @@ function statusTagType(status: number): 'success' | 'warning' | 'info' {
 async function loadPeriods(pickDefault = false) {
   periodLoading.value = true
   try {
-    const res: any = await periodList()
+    const res = await periodList()
     periods.value = res?.list || []
     if (pickDefault) {
       const list = periods.value

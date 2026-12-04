@@ -231,6 +231,11 @@ body {
 a { color: var(--fm-brand-600); text-decoration: none; }
 a:hover { color: var(--fm-brand-700); }
 
+:where(a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid var(--fm-brand-500);
+  outline-offset: 3px;
+}
+
 html.dark a { color: var(--fm-brand-300); }
 html.dark a:hover { color: var(--fm-brand-200); }
 
@@ -645,6 +650,15 @@ html.dark .el-loading-mask { background-color: rgba(10,14,26,0.85) !important; }
 .fm-filter-card .toolbar { margin-bottom: 0; }
 
 /* ==================== 动效 ==================== */
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
 
 .fm-fade-enter-active, .fm-fade-leave-active {
   transition: opacity var(--fm-dur-base) var(--fm-ease), transform var(--fm-dur-base) var(--fm-ease);

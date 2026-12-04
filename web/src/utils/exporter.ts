@@ -23,7 +23,6 @@ export interface ExportOptions {
 
 export async function exportExcel(opts: ExportOptions): Promise<void> {
   const filename = (opts.filename || 'export') + '-' + new Date().toISOString().slice(0, 10) + '.xlsx'
-  const params = { ...(opts.params || {}), format: 'xlsx' as const }
   // 简单 loading(不阻塞 UI)
   const loading = opts.loadingText ? `正在生成 ${opts.loadingText}…` : '正在导出…'
   // eslint-disable-next-line no-console
@@ -31,7 +30,7 @@ export async function exportExcel(opts: ExportOptions): Promise<void> {
   try {
     // 关键: 不要走 client interceptor 的解包(它会把 blob 当字符串)——
     // 直接用原生 fetch,保证拿到真正的二进制流
-    const params = { ...(opts.params || {}), format: 'xlsx' as const }
+    const params: Record<string, unknown> = { ...(opts.params || {}), format: 'xlsx' }
     const qs = Object.entries(params)
       .filter(([, v]) => v !== undefined && v !== null && v !== '')
       .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)

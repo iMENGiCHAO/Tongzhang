@@ -70,7 +70,7 @@
                 filterable
                 placeholder="选择末级科目"
                 style="width: 100%"
-                @change="(v: number) => onSubjectChange(row, v)"
+                @change="(v: number) => onSubjectChange(row as EntryRow, v)"
               >
                 <el-option
                   v-for="s in leafSubjects"
@@ -91,7 +91,7 @@
                 :max="9999999999"
                 controls-position="right"
                 class="amt"
-                @change="onDebitChange(row)"
+                @change="onDebitChange(row as EntryRow)"
               />
             </template>
           </el-table-column>
@@ -105,7 +105,7 @@
                 :max="9999999999"
                 controls-position="right"
                 class="amt"
-                @change="onCreditChange(row)"
+                @change="onCreditChange(row as EntryRow)"
               />
             </template>
           </el-table-column>
@@ -114,7 +114,7 @@
             <template #default="{ row }">
               <div class="assist-cell">
                 <el-select
-                  v-if="subjectOf(row)?.assist?.partner"
+                  v-if="subjectOf(row as EntryRow)?.assist?.partner"
                   v-model="row.partnerId"
                   filterable
                   clearable
@@ -125,7 +125,7 @@
                   <el-option v-for="p in partners" :key="p.id" :label="p.name" :value="p.id" />
                 </el-select>
                 <el-select
-                  v-if="subjectOf(row)?.assist?.department"
+                  v-if="subjectOf(row as EntryRow)?.assist?.department"
                   v-model="row.departmentId"
                   clearable
                   placeholder="部门"
@@ -135,7 +135,7 @@
                   <el-option v-for="d in departments" :key="d.id" :label="d.name" :value="d.id" />
                 </el-select>
                 <el-select
-                  v-if="subjectOf(row)?.assist?.project"
+                  v-if="subjectOf(row as EntryRow)?.assist?.project"
                   v-model="row.projectId"
                   clearable
                   placeholder="项目"
@@ -144,14 +144,14 @@
                 >
                   <el-option v-for="p in projects" :key="p.id" :label="p.name" :value="p.id" />
                 </el-select>
-                <span v-if="!hasAssist(row)" class="muted">-</span>
+                <span v-if="!hasAssist(row as EntryRow)" class="muted">-</span>
               </div>
             </template>
           </el-table-column>
 
           <el-table-column label="结算方式 / 票据号" min-width="200">
             <template #default="{ row }">
-              <div v-if="isCash(row)" class="assist-cell">
+              <div v-if="isCash(row as EntryRow)" class="assist-cell">
                 <el-select v-model="row.settleType" clearable placeholder="结算方式" size="small" style="width: 100%">
                   <el-option v-for="t in SETTLE_TYPES" :key="t" :label="t" :value="t" />
                 </el-select>

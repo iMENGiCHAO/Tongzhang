@@ -64,7 +64,7 @@ export const initialBalances = () => client.get('/initial-balances').then(Adapte
 export const saveInitialBalances = (
   items: { subjectCode: string; direction: 'D' | 'C'; amount: number; partnerCode?: string }[],
 ) => client.put('/initial-balances', { items })
-// 旧版 activateTenant() 无参接口已废弃,新接口带 id 参数见下方"账套管理"区块
+export const activateCurrentTenant = () => client.post('/tenants/activate')
 
 // ==================== 凭证 ====================
 export const voucherList = (params?: Record<string, unknown>) => client.get('/vouchers', { params }).then(Adapters.voucherList)
@@ -91,7 +91,7 @@ export const voucherAttachmentUpload = (id: number, file: File) => {
     headers: { 'Content-Type': 'multipart/form-data' },
   })
 }
-export const voucherAttachmentDownload = (attachmentId: number) =>
+export const voucherAttachmentDownload = (attachmentId: number): Promise<Blob> =>
   client.get(`/attachments/${attachmentId}/download`, { responseType: 'blob' })
 
 // ==================== 期末处理 ====================

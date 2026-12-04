@@ -132,7 +132,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { activateTenant, initialBalances, partnerList, periodList, saveInitialBalances } from '@/api/modules'
+import { activateCurrentTenant, initialBalances, partnerList, periodList, saveInitialBalances } from '@/api/modules'
 import { CATEGORY_NAMES, assistFlags, fmtMoney, toNum } from '@/utils/format'
 import {
   DocumentChecked, InfoFilled, CircleCheckFilled, WarningFilled,
@@ -281,7 +281,7 @@ async function activate() {
   }
   activating.value = true
   try {
-    await activateTenant()
+    await activateCurrentTenant()
     ElMessage.success('账套已启用')
     await Promise.all([loadBalances(), loadPartners()])
   } catch {

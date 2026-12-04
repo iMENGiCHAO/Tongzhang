@@ -34,8 +34,8 @@
 defineProps<{
   title: string
   sub?: string
-  icon?: any
-  iconTone?: 'brand' | 'success' | 'warning' | 'danger' | 'info'
+  icon?: unknown
+  iconTone?: 'brand' | 'success' | 'warning' | 'danger' | 'info' | 'blue' | 'violet'
   hero?: boolean
   glass?: boolean
   breadcrumb?: { label: string; to?: any }[]

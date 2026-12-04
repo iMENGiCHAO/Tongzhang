@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "noImplicitAny": true,
+    "noImplicitThis": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "vueCompilerOptions": {
+    "strictTemplates": true
+  },
+  "include": [
+    "src/env.d.ts",
+    "src/utils/theme.ts",
+    "src/components/ThemeToggle.vue",
+    "src/components/PageHeader.vue",
+    "src/layout/MainLayout.vue",
+    "src/views/Login.vue"
+  ]
+}

@@ -51,7 +51,7 @@
             <el-table-column prop="typical" label="典型操作" />
             <el-table-column label="登录" width="80" align="center">
               <template #default="{ row }">
-                <el-button size="small" @click="quickLogin(row)">填充</el-button>
+                <el-button size="small" @click="quickLogin(row as typeof loginAccounts[number])">填充</el-button>
               </template>
             </el-table-column>
           </el-table>

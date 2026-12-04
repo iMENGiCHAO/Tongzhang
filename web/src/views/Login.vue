@@ -52,20 +52,6 @@
             </li>
           </ul>
 
-          <div class="brand-stats">
-            <div class="stat">
-              <div class="stat-num">44</div>
-              <div class="stat-label">E2E 断言</div>
-            </div>
-            <div class="stat">
-              <div class="stat-num">20+</div>
-              <div class="stat-label">业务模块</div>
-            </div>
-            <div class="stat">
-              <div class="stat-num">99.9%</div>
-              <div class="stat-label">数据一致</div>
-            </div>
-          </div>
         </div>
       </div>
 
@@ -75,8 +61,8 @@
           <!-- 移动端顶部品牌 -->
           <div class="mobile-brand">
             <div class="brand-mark mobile-mark"><span>财</span></div>
-            <h1 class="mobile-title">智云 · 财务</h1>
-            <p class="mobile-sub">通账 Tongzhang Books · 中小企业财务管理系统</p>
+            <h1 class="mobile-title">通账 Tongzhang Books</h1>
+            <p class="mobile-sub">中小企业内部财务工作台</p>
           </div>
 
           <div class="form-head">
@@ -84,26 +70,30 @@
             <p class="form-sub">登录到您的工作台,继续处理今天的财务事项</p>
           </div>
 
-          <el-form ref="formRef" :model="form" :rules="rules" size="large" @keyup.enter="doLogin">
-            <el-form-item prop="username">
-              <el-input v-model="form.username" placeholder="用户名" :prefix-icon="User" autocomplete="username" />
-            </el-form-item>
-            <el-form-item prop="password">
-              <el-input
-                v-model="form.password"
-                type="password"
-                show-password
-                placeholder="密码"
-                :prefix-icon="Lock"
-                autocomplete="current-password"
-              />
-            </el-form-item>
-            <el-button type="primary" class="login-btn" size="large" :loading="loading" @click="doLogin">
-              <span v-if="!loading">登 录</span>
-              <span v-else>登录中…</span>
-              <el-icon v-if="!loading" class="login-btn-arrow"><Right /></el-icon>
-            </el-button>
-          </el-form>
+          <div class="login-form" @keyup.enter="doLogin">
+            <el-form ref="formRef" :model="form" :rules="rules" size="large" label-position="top">
+              <el-form-item label="用户名" for="login-username" prop="username">
+                <el-input id="login-username" v-model="form.username" ariaLabel="用户名" placeholder="请输入用户名" :prefix-icon="User" autocomplete="username" />
+              </el-form-item>
+              <el-form-item label="密码" for="login-password" prop="password">
+                <el-input
+                  id="login-password"
+                  v-model="form.password"
+                  ariaLabel="密码"
+                  type="password"
+                  show-password
+                  placeholder="请输入密码"
+                  :prefix-icon="Lock"
+                  autocomplete="current-password"
+                />
+              </el-form-item>
+              <el-button type="primary" class="login-btn" size="large" :loading="loading" @click="doLogin">
+                <span v-if="!loading">登 录</span>
+                <span v-else>登录中…</span>
+                <el-icon v-if="!loading" class="login-btn-arrow"><Right /></el-icon>
+              </el-button>
+            </el-form>
+          </div>
 
           <el-divider v-if="DEMO_ENABLED && DEMO_ACCOUNTS.length" class="divider">
             <span class="divider-text">演示账号 · 一键填充({{ DEMO_ACCOUNTS.length }} 个)</span>
@@ -124,7 +114,7 @@
           </div>
           <p class="demo-hint">鼠标悬停可看权限范围;每行展示 3 个,窄屏 2 个自适应</p>
 
-          <p class="form-foot">登录即表示同意<a href="javascript:">服务协议</a>与<a href="javascript:">隐私政策</a></p>
+          <p class="form-foot">企业内部系统 · 请使用管理员分配的账号登录</p>
         </div>
       </div>
     </div>
