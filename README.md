@@ -12,9 +12,8 @@
 ![Prisma](https://img.shields.io/badge/Prisma-ORM-2D3748)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-%E2%89%A515-336791?logo=postgresql&logoColor=white)
 ![E2E](https://img.shields.io/badge/E2E-44%2F44_pass-brightgreen)
-![单元测试](https://img.shields.io/badge/%E5%8D%95%E5%85%83%E6%B5%8B%E8%AF%95-31%2F31-brightgreen)
-![租户隔离](https://img.shields.io/badge/%E7%A7%9F%E6%88%B7%E9%9A%94%E7%A6%BB%E5%AE%A1%E8%AE%A1-10%2F10_pass-green)
-![CI](https://img.shields.io/badge/GitHub_Actions-CI_passing-2088FF?logo=githubactions&logoColor=white)
+![单元测试](https://img.shields.io/badge/%E5%8D%95%E5%85%83%E6%B5%8B%E8%AF%95-58%2F58-brightgreen)
+![租户隔离](https://img.shields.io/badge/%E7%A7%9F%E6%88%B7%E9%9A%94%E7%A6%BB%E5%AE%A1%E8%AE%A1-13%2F13_pass-green)
 ![Smoke](https://img.shields.io/badge/UI_Smoke-10%2F10_pass-brightgreen)
 
 </div>
@@ -30,6 +29,8 @@
 | 凭证录入(含附件影像) | 资产负债表 |
 |:---:|:---:|
 | ![凭证修改/附件](docs/screenshots/voucher-edit.png) | ![资产负债表](docs/screenshots/balance-sheet.png) |
+
+阶段 0–1 另存 30 张真实隔离账套截图，覆盖登录、看板、凭证列表、凭证编辑和资产负债表的 **375 / 768 / 1440px × 亮暗主题**，命名规则为 `页面-宽度-主题.png`，位于 `docs/screenshots/`。
 
 <details>
 <summary><b>更多界面截图</b>(凭证列表 / 科目余额表 / 期末处理 / 我的报销 / 应收应付 / 资金管理 / 固定资产 / 用户管理 / 使用说明)</summary>
@@ -67,7 +68,7 @@
 | 资金管理 | 现金/银行日记账(联动凭证分录)、银行对账单导入、自动勾兑(金额±3日匹配)、手工勾兑、余额调节表 |
 | 费用报销 | 填报→部门审批→(≥5000 元)总经理审批→财务复核→出纳付款,**付款自动生成记账凭证**;审批流金额阈值可配置;报销时效按账套业务期间校验 |
 | 固定资产 | 卡片管理、购置凭证联动、月折旧计算、出售/报废清理凭证(固定资产清理过渡+净损益) |
-| 经营看板 | 资金头寸、应收逾期、本月利润、12 月收支趋势(ECharts)、TOP5 费用、待办计数 |
+| 经营看板 | 资金头寸、应收账款、应付账款、本期净利润四项 KPI;12 月收支趋势、TOP5 费用、待办计数;失败保留旧数据并支持重试 |
 | 系统管理 | RBAC 角色权限(权限目录化)、用户管理、多账套切换、操作日志(before/after 留痕)、pg_dump 一键备份下载 |
 
 ### 内置会计控制规则(节选)
@@ -173,14 +174,23 @@ docs/                         # 开发文档/验收报告/截图
 cd server
 pnpm run test            # 单元测试(余额归一化/折旧边界/序列号)
 CI=true pnpm run e2e     # E2E 44 项
-node scripts/audit-isolation.mjs   # 多租户隔离审计 10 项
+node scripts/audit-isolation.mjs   # 多租户隔离审计 13 项
 cd ../web
+pnpm typecheck           # 历史配置基线
+pnpm typecheck:strict    # 本批共享模块/页面严格覆盖
 pnpm build               # 生产构建
 node smoke-e2e.mjs       # UI 冒烟 10 项(组件渲染/路由/图表/样式注入)
 node attachment-e2e.mjs  # 附件上传→计数→下载 端到端
+node theme-e2e.mjs       # 品牌/主题/键盘焦点/reduced-motion 16 项
+node dashboard-e2e.mjs   # 看板状态/布局/图表主题 19 项
+node voucher-list-v3-e2e.mjs  # 凭证操作分层/筛选视图 24 项
+node voucher-edit-v3-e2e.mjs  # 桌面/移动完整编辑 17 项
+node report-state-e2e.mjs     # 报表状态/失败恢复 15 项
+node print-e2e.mjs       # 现金流打印 8 项
+node visual-acceptance.mjs    # 30 张真实截图 + 溢出/控制台/键盘路径
 ```
 
-最近一次全量验证:**后端 E2E 44/44、单元测试 31/31、多租户隔离审计 10/10、前端冒烟 10/10、附件端到端全通过**;CI(GitHub Actions:PG16 service + 单测 + E2E + 隔离审计 + 双端构建)全绿,详见 `docs/验收报告.md`。
+最近一次本地全量验证:**后端构建、E2E 44/44、单元测试 58/58、多租户隔离审计 13/13、前端两层类型检查与生产构建、前端冒烟 10/10、26/26 路由、附件端到端及本批浏览器回归均通过**。30 张多尺寸亮暗截图无页面级横向溢出、无控制台错误。CI 配置已加入两层类型门禁并移除依赖安装容错;未以本地结果冒充 GitHub Actions 在线运行结果。详见 `docs/验收报告.md`。
 
 ## 备份与恢复
 
