@@ -45,26 +45,40 @@
         <el-button :icon="Refresh" size="small" @click="loadList">刷新</el-button>
       </template>
       <FilterBar class="voucher-filter">
-        <el-select v-model="query.periodId" placeholder="会计期间" clearable style="width: 150px">
-          <el-option v-for="p in periods" :key="p.id" :label="periodLabel(p)" :value="p.id" />
-        </el-select>
-        <el-select v-model="query.status" placeholder="状态" clearable style="width: 120px">
-          <el-option v-for="(v, k) in VOUCHER_STATUS" :key="k" :label="v.label" :value="Number(k)" />
-        </el-select>
-        <el-date-picker
-          v-model="dateRange"
-          type="daterange"
-          value-format="YYYY-MM-DD"
-          range-separator="至"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          style="width: 260px"
-        />
-        <el-input v-model="query.keyword" placeholder="摘要 / 备注" clearable style="width: 200px" :prefix-icon="Search" @keyup.enter="search" />
-        <el-input-number v-model="query.minAmount" :min="0" :controls="false" placeholder="金额≥" style="width: 120px" />
-        <el-input-number v-model="query.maxAmount" :min="0" :controls="false" placeholder="金额≤" style="width: 120px" />
+        <label class="filter-field"><span class="filter-label">会计期间</span>
+          <el-select v-model="query.periodId" placeholder="会计期间" clearable style="width: 150px">
+            <el-option v-for="p in periods" :key="p.id" :label="periodLabel(p)" :value="p.id" />
+          </el-select>
+        </label>
+        <label class="filter-field"><span class="filter-label">状态</span>
+          <el-select v-model="query.status" placeholder="状态" clearable style="width: 120px">
+            <el-option v-for="(v, k) in VOUCHER_STATUS" :key="k" :label="v.label" :value="Number(k)" />
+          </el-select>
+        </label>
+        <div class="filter-field" role="group" aria-label="日期范围">
+          <span class="filter-label">日期范围</span>
+          <el-date-picker
+            v-model="dateRange"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            style="width: 260px"
+          />
+        </div>
+        <label class="filter-field" @keyup.enter="search"><span class="filter-label">摘要 / 备注</span>
+          <el-input v-model="query.keyword" placeholder="摘要 / 备注" clearable style="width: 200px" :prefix-icon="Search" />
+        </label>
+        <label class="filter-field"><span class="filter-label">最低金额</span>
+          <el-input-number v-model="query.minAmount" :min="0" :controls="false" placeholder="金额≥" style="width: 120px" />
+        </label>
+        <label class="filter-field"><span class="filter-label">最高金额</span>
+          <el-input-number v-model="query.maxAmount" :min="0" :controls="false" placeholder="金额≤" style="width: 120px" />
+        </label>
         <el-button type="primary" :icon="Search" @click="search">查询</el-button>
         <el-button :icon="RefreshLeft" @click="reset">重置</el-button>
+        <el-button class="save-view" :icon="CollectionTag" @click="saveView">保存视图</el-button>
       </FilterBar>
 
       <el-table :data="list" v-loading="loading" class="voucher-table" row-key="id" @expand-change="onExpand">
@@ -103,8 +117,8 @@
             <span class="voucher-no">{{ voucherNo(row.word, row.no) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="日期" width="110">
-          <template #default="{ row }">{{ fmtDate(row.date) }}</template>
+        <el-table-column label="日期" width="110" class-name="voucher-date-cell">
+          <template #default="{ row }"><span class="voucher-date">{{ fmtDate(row.date) }}</span></template>
         </el-table-column>
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
@@ -132,28 +146,41 @@
         <el-table-column label="审核人" width="90" align="center">
           <template #default="{ row }">{{ row.auditor?.realName || '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="320" fixed="right">
+        <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
-            <div class="row-actions">
+            <div :id="`voucher-row-${row.id}`" class="row-actions">
               <template v-if="row.status === 0">
-                <button v-if="canCreate" class="action-btn" @click="submitRow(row)">提交</button>
-                <button v-if="canCreate" class="action-btn" @click="$router.push(`/vouchers/${row.id}/edit`)">编辑</button>
-                <button v-if="canCreate" class="action-btn danger" @click="removeRow(row)">删除</button>
-                <button v-if="canCreate" class="action-btn warn" @click="voidRow(row)">作废</button>
+                <button v-if="canCreate" class="action-btn action-primary" @click="submitRow(row)">提交</button>
               </template>
               <template v-else-if="row.status === 1">
                 <el-tooltip v-if="!canAuditSame(row)" content="制单人与审核人不能相同" placement="top">
-                  <button class="action-btn" disabled>审核记账</button>
+                  <button class="action-btn action-primary" disabled>审核记账</button>
                 </el-tooltip>
-                <button v-else class="action-btn success" @click="approveRow(row)">审核记账</button>
-                <button v-if="canAudit" class="action-btn danger" @click="rejectRow(row)">驳回</button>
+                <button v-else class="action-btn action-primary success" @click="approveRow(row)">审核记账</button>
               </template>
               <template v-else-if="row.status === 2">
-                <button v-if="canAudit" class="action-btn warn" @click="cancelAuditRow(row)">反审核</button>
-                <button v-if="canCreate" class="action-btn danger" @click="openRedFlush(row)">红冲</button>
-                <button v-if="canCreate" class="action-btn" @click="copyRow(row)">复制</button>
-                <button class="action-btn" @click="printVoucher(row)">打印</button>
+                <button class="action-btn action-primary" @click="printVoucher(row)">打印</button>
               </template>
+              <el-dropdown v-if="hasMoreActions(row)" trigger="click" @command="onRowCommand($event, row)">
+                <button type="button" class="action-btn row-more" aria-label="更多凭证操作">
+                  更多<el-icon :size="12"><ArrowDown /></el-icon>
+                </button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <template v-if="row.status === 0">
+                      <el-dropdown-item v-if="canCreate" command="edit">编辑</el-dropdown-item>
+                      <el-dropdown-item v-if="canCreate" command="remove" class="danger-menu-item">删除</el-dropdown-item>
+                      <el-dropdown-item v-if="canCreate" command="void" class="danger-menu-item">作废</el-dropdown-item>
+                    </template>
+                    <el-dropdown-item v-else-if="row.status === 1 && canAudit" command="reject" class="danger-menu-item">驳回</el-dropdown-item>
+                    <template v-else-if="row.status === 2">
+                      <el-dropdown-item v-if="canAudit" command="cancel-audit">反审核</el-dropdown-item>
+                      <el-dropdown-item v-if="canCreate" command="copy">复制</el-dropdown-item>
+                      <el-dropdown-item v-if="canCreate" command="red-flush" class="danger-menu-item" divided>红冲</el-dropdown-item>
+                    </template>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </div>
           </template>
         </el-table-column>
@@ -238,8 +265,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import {Search,Plus,Refresh,RefreshLeft,Notebook,Document,Download,Upload} from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox, ElLoading } from 'element-plus'
+import {Search,Plus,Refresh,RefreshLeft,Notebook,Document,Download,Upload,ArrowDown,CollectionTag} from '@element-plus/icons-vue'
 import { exportExcel } from '@/utils/exporter'
 import {
   voucherList,
@@ -262,11 +289,30 @@ import EmptyState from '@/components/EmptyState.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
+const vLoading = ElLoading.directive
 
 const canCreate = computed(() => auth.hasPerm('voucher:create'))
 const canAudit = computed(() => auth.hasPerm('voucher:audit'))
 function canAuditSame(row: any) {
   return canAudit.value && row.createdBy !== auth.user?.id
+}
+
+function hasMoreActions(row: any): boolean {
+  if (row.status === 0 || row.status === 1) return row.status === 0 ? canCreate.value : canAudit.value
+  if (row.status === 2) return canAudit.value || canCreate.value
+  return false
+}
+
+function onRowCommand(command: unknown, row: any) {
+  switch (command) {
+    case 'edit': router.push(`/vouchers/${row.id}/edit`); break
+    case 'remove': removeRow(row); break
+    case 'void': voidRow(row); break
+    case 'reject': rejectRow(row); break
+    case 'cancel-audit': cancelAuditRow(row); break
+    case 'red-flush': openRedFlush(row); break
+    case 'copy': copyRow(row); break
+  }
 }
 
 const loading = ref(false)
@@ -293,6 +339,42 @@ const periods = ref<any[]>([])
 const dateRange = ref<[string, string] | null>(null)
 
 const query = reactive<{ periodId?: number; status?: number; keyword?: string; minAmount?: number | undefined; maxAmount?: number | undefined }>({})
+
+function viewStorageKey(): string {
+  return `fm_voucher_view:${auth.user?.id ?? 'anonymous'}:${auth.currentTenantId || 'none'}`
+}
+
+function saveView() {
+  try {
+    localStorage.setItem(viewStorageKey(), JSON.stringify({ query: { ...query }, dateRange: dateRange.value, pageSize: pageSize.value }))
+    ElMessage.success('已保存当前筛选视图')
+  } catch {
+    ElMessage.error('筛选视图保存失败，请检查浏览器存储权限')
+  }
+}
+
+function restoreView() {
+  try {
+    const raw = localStorage.getItem(viewStorageKey())
+    if (!raw) return
+    const saved = JSON.parse(raw) as {
+      query?: { periodId?: number; status?: number; keyword?: string; minAmount?: number; maxAmount?: number }
+      dateRange?: unknown
+      pageSize?: number
+    }
+    for (const key of ['periodId', 'status', 'minAmount', 'maxAmount'] as const) {
+      const value = saved.query?.[key]
+      if (value === undefined || (typeof value === 'number' && Number.isFinite(value))) query[key] = value
+    }
+    if (typeof saved.query?.keyword === 'string') query.keyword = saved.query.keyword
+    if (Array.isArray(saved.dateRange) && saved.dateRange.length === 2 && saved.dateRange.every((value) => typeof value === 'string')) {
+      dateRange.value = [saved.dateRange[0], saved.dateRange[1]]
+    }
+    if (saved.pageSize && [10, 20, 50, 100].includes(saved.pageSize)) pageSize.value = saved.pageSize
+  } catch {
+    localStorage.removeItem(viewStorageKey())
+  }
+}
 
 function periodLabel(p: any) {
   return `${p.year}-${String(p.month).padStart(2, '0')}`
@@ -409,12 +491,14 @@ async function onExpand(row: any, expanded: any[] | boolean) {
 }
 
 function reset() {
+  try { localStorage.removeItem(viewStorageKey()) } catch { /* 存储不可用时仍重置当前页面 */ }
   query.periodId = undefined
   query.status = undefined
   query.keyword = undefined
   query.minAmount = undefined
   query.maxAmount = undefined
   dateRange.value = null
+  pageSize.value = 20
   search()
 }
 
@@ -429,7 +513,7 @@ const statusSummary = computed(() => {
 
 // ---------- 行操作 ----------
 async function submitRow(row: any) {
-  await ElMessageBox.confirm(`确认提交凭证 ${voucherNo(row.word, row.no)} 进入审核流程?`, '提交', { type: 'warning' })
+  try { await ElMessageBox.confirm(`确认提交凭证 ${voucherNo(row.word, row.no)} 进入审核流程?`, '提交', { type: 'warning' }) } catch { return }
   try {
     await voucherSubmit(row.id)
     ElMessage.success('已提交审核')
@@ -438,7 +522,7 @@ async function submitRow(row: any) {
 }
 
 async function removeRow(row: any) {
-  await ElMessageBox.confirm(`确认删除草稿凭证 ${voucherNo(row.word, row.no)}?删除后不可恢复。`, '删除', { type: 'warning' })
+  try { await ElMessageBox.confirm(`确认删除草稿凭证 ${voucherNo(row.word, row.no)}?删除后不可恢复。`, '删除', { type: 'warning' }) } catch { return }
   try {
     await voucherDelete(row.id)
     ElMessage.success('已删除')
@@ -447,7 +531,7 @@ async function removeRow(row: any) {
 }
 
 async function voidRow(row: any) {
-  await ElMessageBox.confirm(`确认作废凭证 ${voucherNo(row.word, row.no)}?作废后不可恢复。`, '作废', { type: 'warning' })
+  try { await ElMessageBox.confirm(`确认作废凭证 ${voucherNo(row.word, row.no)}?作废后不可恢复。`, '作废', { type: 'warning' }) } catch { return }
   try {
     await voucherVoid(row.id)
     ElMessage.success('已作废')
@@ -456,11 +540,13 @@ async function voidRow(row: any) {
 }
 
 async function approveRow(row: any) {
-  await ElMessageBox.confirm(
-    `确认审核记账凭证 ${voucherNo(row.word, row.no)}(合计 ${fmtMoney(row.totalDebit)} 元)?`,
-    '审核记账',
-    { type: 'warning' },
-  )
+  try {
+    await ElMessageBox.confirm(
+      `确认审核记账凭证 ${voucherNo(row.word, row.no)}(合计 ${fmtMoney(row.totalDebit)} 元)?`,
+      '审核记账',
+      { type: 'warning' },
+    )
+  } catch { return }
   try {
     await voucherApprove(row.id)
     ElMessage.success('审核记账完成')
@@ -486,11 +572,13 @@ async function rejectRow(row: any) {
 }
 
 async function cancelAuditRow(row: any) {
-  await ElMessageBox.confirm(
-    `反审核后凭证将退回草稿状态,确认取消 ${voucherNo(row.word, row.no)} 的记账?`,
-    '反审核',
-    { type: 'warning' },
-  )
+  try {
+    await ElMessageBox.confirm(
+      `反审核后凭证将退回草稿状态,确认取消 ${voucherNo(row.word, row.no)} 的记账?`,
+      '反审核',
+      { type: 'warning' },
+    )
+  } catch { return }
   try {
     await voucherCancelAudit(row.id)
     ElMessage.success('已反审核')
@@ -570,6 +658,7 @@ async function printVoucher(row: any) {
 }
 
 onMounted(() => {
+  restoreView()
   loadPeriods()
   loadList()
 })
@@ -640,7 +729,9 @@ onMounted(() => {
   background: var(--fm-bg-muted);
   border-radius: var(--fm-radius-xs);
   display: inline-block;
+  white-space: nowrap;
 }
+.voucher-date { white-space: nowrap; }
 .status-pill {
   display: inline-flex;
   align-items: center;
@@ -672,7 +763,9 @@ onMounted(() => {
 html.dark .source-tag { background: rgba(129,140,248,0.12); color: var(--fm-brand-300); }
 
 /* 行操作按钮 */
-.row-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.row-actions { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; }
+:deep(.voucher-date-cell) { white-space: nowrap; }
+.row-more { gap: 3px; }
 .action-btn {
   font-size: 12px;
   font-weight: 500;
@@ -732,6 +825,9 @@ html.dark .source-tag { background: rgba(129,140,248,0.12); color: var(--fm-bran
 .red-tip { margin-bottom: 14px; }
 
 .voucher-filter { border: none; background: var(--fm-bg-muted); border-radius: 0; }
+.filter-field { display: inline-flex; align-items: center; gap: 6px; }
+.filter-label { color: var(--fm-text-2); font-size: 12px; white-space: nowrap; }
+:global(.el-dropdown-menu__item.danger-menu-item) { color: var(--fm-danger); }
 .imp-actions { display: flex; gap: 12px; margin: 12px 0 16px; }
 .imp-tip { margin-bottom: 4px; }
 </style>

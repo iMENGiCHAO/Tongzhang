@@ -16,6 +16,7 @@
     "src/components/PageHeader.vue",
     "src/layout/MainLayout.vue",
     "src/views/Login.vue",
-    "src/views/Dashboard.vue"
+    "src/views/Dashboard.vue",
+    "src/views/voucher/VoucherList.vue"
   ]
 }
