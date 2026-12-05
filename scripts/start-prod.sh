@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 生产/演示模式:构建前端 → 启动后端(3100) + Vite Preview 静态服务(5173,代理 /api)
 set -e
+export NODE_ENV=production
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 echo "[FM] 构建后端..."

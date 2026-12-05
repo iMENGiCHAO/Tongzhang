@@ -6,7 +6,8 @@ services:
     image: postgres:16
     environment:
       POSTGRES_USER: ledger
-      POSTGRES_PASSWORD: ledger_pg_pw_change_me
+      # 生产部署必须通过 .env 覆盖:POSTGRES_PASSWORD=$(openssl rand -base64 24)
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-ledger_pg_pw_change_me}"
       POSTGRES_DB: financial_mgmt
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -19,7 +20,7 @@ services:
   server:
     build: ./server
     environment:
-      DATABASE_URL: postgresql://ledger:ledger_pg_pw_change_me@db:5432/financial_mgmt?schema=public
+      DATABASE_URL: postgresql://ledger:${POSTGRES_PASSWORD:-ledger_pg_pw_change_me}@db:5432/financial_mgmt?schema=public
       # JWT 密钥必须 >= 32 位且不含 change-me / fm-dev-secret。
       # 留空时后端会生成一次性随机密钥(每次容器重启变化,已登录 token 失效)。
       # 生产部署请用 .env 传入固定强密钥,例如: JWT_SECRET=$(openssl rand -base64 48)

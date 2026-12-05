@@ -418,18 +418,15 @@ export class VoucherService {
   }
 
   /**
-   * 修改凭证:仅允许修改 status=0(草稿)或 status=3(已驳回),已记账凭证必须先反审核。
+   * 修改凭证:仅允许修改 status=0(草稿，含驳回后回退的草稿)。
    * 关键: 不删除凭证,只重置 entries(保留 voucher 主表 + 凭证编号 + 期间)。
    * 修复:之前 delete + create 会换号,破坏明细账连续性。
    */
   async update(tenantId: number, userId: number, id: number, input: VoucherInput) {
     const v = await this.getVoucherOrThrow(tenantId, id);
-    if (v.status !== 0 && v.status !== 3) {
+    if (v.status !== 0) {
       throw new BizException(ERR.VOUCHER_STATUS,
-        '只有草稿/已驳回凭证可直接修改,已记账凭证请先「反审核」');
-    }
-    if (v.status === 3 && v.createdBy !== userId) {
-      throw new BizException(ERR.FORBIDDEN, '只有制单人可以重新修改已驳回凭证');
+        '只能修改草稿凭证,已记账凭证请先「反审核」,作废凭证不可恢复');
     }
     // 业务规则同 create,但允许 update 走 isRed 兼容
     const { date, entries } = await this.validateAndNormalize(tenantId, input, {});
@@ -480,6 +477,7 @@ export class VoucherService {
     const v = await this.getVoucherOrThrow(tenantId, id);
     if (v.status !== 1) throw new BizException(ERR.VOUCHER_STATUS, '只有待审核状态的凭证可以驳回');
     if (v.createdBy === userId) throw new BizException(ERR.FORBIDDEN, '制单人与审核人不能相同');
+    await this.rollbackSourceEffects(v);
     return this.prisma.voucher.update({
       where: { id },
       data: { status: 0, rejectReason: reason || '驳回' },
@@ -513,30 +511,36 @@ export class VoucherService {
 
   private async downstreamRefs(tenantId: number, voucherId: number): Promise<string[]> {
     const refs: string[] = [];
-    const [bill, invoice, claim, dep, assetDispose] = await Promise.all([
+    const [bill, invoice, claim, dep, assetDispose, redChild, payroll] = await Promise.all([
       this.prisma.arapBill.count({ where: { tenantId, voucherId } }),
       this.prisma.invoice.count({ where: { tenantId, voucherId } }),
       this.prisma.expenseClaim.count({ where: { tenantId, payVoucherId: voucherId } }),
       this.prisma.depreciationRecord.count({ where: { tenantId, voucherId } }),
       this.prisma.fixedAsset.count({ where: { tenantId, disposeVoucherId: voucherId } }),
+      this.prisma.voucher.count({ where: { tenantId, redForVoucherId: voucherId, status: { in: [1, 2] } } }),
+      this.prisma.payrollBatch.count({ where: { tenantId, OR: [{ accrueVoucherId: voucherId }, { payVoucherId: voucherId }] } }),
     ]);
     if (bill > 0) refs.push('应收应付单据');
     if (invoice > 0) refs.push('发票台账');
     if (claim > 0) refs.push('费用报销单');
     if (dep > 0) refs.push('折旧记录');
     if (assetDispose > 0) refs.push('资产处置');
+    if (redChild > 0) refs.push('红冲子凭证');
+    if (payroll > 0) refs.push('工资批次');
     return refs;
   }
 
   async voidVoucher(tenantId: number, id: number) {
     const v = await this.getVoucherOrThrow(tenantId, id);
     if (v.status !== 0 && v.status !== 1) throw new BizException(ERR.VOUCHER_STATUS, '仅草稿或待审核凭证可作废');
+    await this.rollbackSourceEffects(v);
     return this.prisma.voucher.update({ where: { id }, data: { status: 3 } });
   }
 
   async remove(tenantId: number, id: number) {
     const v = await this.getVoucherOrThrow(tenantId, id);
     if (v.status !== 0) throw new BizException(ERR.VOUCHER_STATUS, '只有草稿状态的凭证可以删除');
+    await this.rollbackSourceEffects(v);
     await this.prisma.attachment.deleteMany({ where: { ownerType: 'voucher', ownerId: id } });
     await this.prisma.voucher.delete({ where: { id } });
     return { deleted: true };
@@ -580,16 +584,39 @@ export class VoucherService {
       { submit: false, isRed: true, sourceType: SOURCE_TYPES.RED_FLUSH, sourceId: id, redForVoucherId: id },
     );
 
-    // 业务联动:被红冲的是工资计提/发放凭证时,工资批次状态回退,防止批次与账面脱节
+    await this.rollbackSourceEffects(origin);
+    return voucher;
+  }
+
+  /** 自动凭证被驳回、作废、红冲或删除时，源单与账面必须保持一致。 */
+  private async rollbackSourceEffects(voucher: { id: number; tenantId: number; sourceType: number }) {
+    const { id, tenantId, sourceType } = voucher;
+    if (sourceType === SOURCE_TYPES.DEPRECIATION) {
+      await this.prisma.depreciationRecord.deleteMany({ where: { tenantId, voucherId: id } });
+      return;
+    }
+    if (sourceType === SOURCE_TYPES.EXPENSE) {
+      await this.prisma.expenseClaim.updateMany({
+        where: { tenantId, payVoucherId: id },
+        data: { status: 4, currentNode: '待付款', payVoucherId: null, paidAt: null },
+      });
+      return;
+    }
+    if (sourceType === SOURCE_TYPES.ASSET_DISPOSE) {
+      await this.prisma.fixedAsset.updateMany({
+        where: { tenantId, disposeVoucherId: id },
+        data: { status: 1, disposeDate: null, disposeAmount: null, disposeType: null, disposeVoucherId: null },
+      });
+      return;
+    }
     const batch = await this.prisma.payrollBatch.findFirst({
       where: { tenantId, OR: [{ accrueVoucherId: id }, { payVoucherId: id }] },
     });
-    if (batch && batch.accrueVoucherId === id) {
+    if (batch?.accrueVoucherId === id) {
       await this.prisma.payrollBatch.update({ where: { id: batch.id }, data: { status: 1, accrueVoucherId: null } });
-    } else if (batch && batch.payVoucherId === id) {
+    } else if (batch?.payVoucherId === id) {
       await this.prisma.payrollBatch.update({ where: { id: batch.id }, data: { status: 2, payVoucherId: null } });
     }
-    return voucher;
   }
 
   /** 批量提交指定期间的草稿(辅助测试/初始化) */

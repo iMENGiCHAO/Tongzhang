@@ -93,7 +93,7 @@ export class ClosingService {
     return { items };
   }
 
-  /** 本期损益类科目净发生额非零的分组(排除结转凭证) */
+  /** 本期损益类科目净发生额非零的分组；结转凭证须参与对冲 */
   private async plActivityGroups(tenantId: number, periodId: number) {
     return this.prisma.$queryRawUnsafe<{ sid: number; cat: number; d: string; c: string }[]>(
       `SELECT e."subjectId" AS sid, s.category AS cat,
@@ -101,7 +101,7 @@ export class ClosingService {
        FROM "VoucherEntry" e
        JOIN "Voucher" v ON v.id = e."voucherId"
        JOIN "Subject" s ON s.id = e."subjectId"
-       WHERE v."tenantId"=$1 AND v.status=2 AND v."sourceType" != 4
+       WHERE v."tenantId"=$1 AND v.status=2
          AND v."periodId"=$2 AND s.category IN (5,6)
        GROUP BY e."subjectId", s.category
        HAVING COALESCE(SUM(e.debit),0) <> COALESCE(SUM(e.credit),0)`,
@@ -242,12 +242,22 @@ export class ClosingService {
     const existed = await this.prisma.depreciationRecord.findFirst({ where: { tenantId, periodId } });
     if (existed) throw new BizException(ERR.DEP_DUPLICATED, '本期折旧已计提,如需重提请先删除对应凭证与记录');
 
+    const monthStart = new Date(period.year, period.month - 1, 1);
     const monthEnd = new Date(period.year, period.month, 0);
-    const assets = await this.prisma.fixedAsset.findMany({ where: { tenantId, status: 1 } });
+    const assets = await this.prisma.fixedAsset.findMany({
+      where: {
+        tenantId,
+        OR: [
+          { status: { in: [1, 2] } },
+          { status: 3, disposeDate: { lte: monthEnd } },
+        ],
+      },
+    });
     const lines: { assetId: number; depAmount: number; accumulatedDep: number; subjectId: number; deptId: number | null }[] = [];
 
     for (const a of assets) {
-      if (a.acquiredDate > monthEnd) continue; // 当月新增次月起提
+      if (a.acquiredDate >= monthStart) continue; // 当月新增次月起提
+      if (a.status === 3 && (!a.disposeDate || a.disposeDate > monthEnd)) continue; // 处置后月份停止
       const prevAccum = await this.prisma.depreciationRecord.aggregate({
         where: { assetId: a.id },
         _sum: { depAmount: true },

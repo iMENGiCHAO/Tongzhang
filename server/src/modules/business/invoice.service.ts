@@ -165,7 +165,7 @@ export class InvoiceService {
     const mFrom = (quarter - 1) * 3 + 1;
     const mTo = mFrom + 2;
     const from = new Date(`${year}-${String(mFrom).padStart(2, '0')}-01`);
-    const to = new Date(`${year}-${String(mTo).padStart(2, '0')}-31T23:59:59`);
+    const to = new Date(year, mTo, 0, 23, 59, 59, 999);
 
     const rows = await this.prisma.invoice.findMany({
       where: { tenantId, status: 1, date: { gte: from, lte: to } },

@@ -183,7 +183,7 @@ export class BusinessController {
             { header: '备注', key: 'memo', width: 30 },
           ],
           rows: list.map((b: any) => ({
-            typeName: b.type === 1 ? '应收' : b.type === 2 ? '应付' : b.type === 3 ? '预收' : '预付',
+            typeName: ({ 1: '应收单', 2: '收款单', 3: '应付单', 4: '付款单' } as Record<number, string>)[b.type] || String(b.type),
             billNo: b.billNo,
             partnerName: b.partner?.name || '',
             date: b.date ? new Date(b.date).toISOString().slice(0, 10) : '',
@@ -258,7 +258,7 @@ export class BusinessController {
             { header: '备注', key: 'memo', width: 30 },
           ],
           rows: list.map((i: any) => ({
-            ioName: i.io === 1 ? '进项' : '销项',
+            ioName: i.io === 1 ? '销项' : '进项',
             invoiceNo: i.invoiceNo,
             date: i.date ? new Date(i.date).toISOString().slice(0, 10) : '',
             partnerName: i.partner?.name || '',
@@ -427,10 +427,50 @@ export class BusinessController {
 
   @Get('fund/journals')
   @Perm('fund:manage')
-  journals(
+  async journals(
     @CurrentTid() tenantId: number,
-    @Query() q: { accountId?: number; year?: number; month?: number; keyword?: string; page?: number; pageSize?: number },
+    @Query() q: { accountId?: number; year?: number; month?: number; keyword?: string; page?: number; pageSize?: number; format?: 'xlsx' },
+    @Res({ passthrough: true }) res: Response,
   ) {
+    if (q.format === 'xlsx') {
+      const data: any = await this.fund.journals(tenantId, { ...q, all: true });
+      const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId } });
+      const buf = await buildXlsx({
+        filename: '资金日记账',
+        companyName: tenant?.name,
+        sheets: [{
+          name: '日记账',
+          columns: [
+            { header: '日期', key: 'date', width: 14, align: 'center' },
+            { header: '凭证字', key: 'voucherWord', width: 8, align: 'center' },
+            { header: '凭证号', key: 'voucherNo', width: 10, align: 'center' },
+            { header: '摘要', key: 'summary', width: 30 },
+            { header: '科目编码', key: 'subjectCode', width: 12, align: 'center' },
+            { header: '科目名称', key: 'subjectName', width: 18 },
+            { header: '方向', key: 'direction', width: 8, align: 'center' },
+            { header: '金额', key: 'amount', width: 16, numFmt: '0.00' },
+            { header: '结算方式', key: 'settleType', width: 12 },
+            { header: '票据号', key: 'settleNo', width: 18 },
+            { header: '往来单位', key: 'partnerName', width: 20 },
+          ],
+          rows: (data.list || []).map((e: any) => ({
+            date: e.date ? new Date(e.date).toISOString().slice(0, 10) : '',
+            voucherWord: e.voucherWord || '',
+            voucherNo: e.voucherNo ?? '',
+            summary: e.summary || '',
+            subjectCode: e.subjectCode || '',
+            subjectName: e.subjectName || '',
+            direction: e.direction || '',
+            amount: Number(e.amount || 0),
+            settleType: e.settleType || '',
+            settleNo: e.settleNo || '',
+            partnerName: e.partnerName || '',
+          })),
+        }],
+      });
+      sendXlsx(res, buf, `资金日记账-${new Date().toISOString().slice(0, 10)}.xlsx`);
+      return;
+    }
     return this.fund.journals(tenantId, q);
   }
 
@@ -522,8 +562,8 @@ export class BusinessController {
 
   @Get('expense-claims/:id')
   @Perm('expense:create', 'expense:approve', 'expense:pay')
-  claimDetail(@CurrentTid() tenantId: number, @Param('id', ParseIntPipe) id: number) {
-    return this.expense.detail(tenantId, id);
+  claimDetail(@CurrentTid() tenantId: number, @CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number) {
+    return this.expense.detail(tenantId, id, user);
   }
 
   @Post('expense-claims')

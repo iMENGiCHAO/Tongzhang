@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
 import { VoucherService } from '../ledger/voucher.service';
 import { DashboardService } from './dashboard.service';
 import { getBusinessToday, toBizDateStr } from '../../common/business-time';
+import type { SessionUser } from '../../common/decorators';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
@@ -425,8 +426,8 @@ export class ExpenseService {
     return { ok: true };
   }
 
-  detail(tenantId: number, id: number) {
-    return this.prisma.expenseClaim.findFirst({
+  async detail(tenantId: number, id: number, user: Pick<SessionUser, 'uid' | 'isSuper' | 'perms'>) {
+    const claim = await this.prisma.expenseClaim.findFirst({
       where: { id, tenantId },
       include: {
         items: true,
@@ -436,15 +437,19 @@ export class ExpenseService {
         project: { select: { name: true } },
         payVoucher: { select: { id: true, word: true, no: true, status: true } },
       },
-    }).then((c: any) => {
-      if (c && !c.currentNode) {
-        const statusPhaseMap: Record<number, string> = {
-          0: '草稿待提交', 1: '待总经理审批', 2: '待财务复核', 3: '待财务复核(兼容)',
-          4: '待付款', 5: '流程已完结', 6: '已驳回', 7: '已撤回(申请人)',
-        }
-        c.currentNode = statusPhaseMap[c.status] || '-'
-      }
-      return c
     });
+    if (!claim) throw new NotFoundException('报销单不存在');
+    const canApprove = user.isSuper || user.perms.includes('expense:approve') || user.perms.includes('expense:pay');
+    if (!canApprove && claim.applicantId !== user.uid) {
+      throw new NotFoundException('报销单不存在');
+    }
+    if (!claim.currentNode) {
+      const statusPhaseMap: Record<number, string> = {
+        0: '草稿待提交', 1: '待总经理审批', 2: '待财务复核', 3: '待财务复核(兼容)',
+        4: '待付款', 5: '流程已完结', 6: '已驳回', 7: '已撤回(申请人)',
+      };
+      claim.currentNode = statusPhaseMap[claim.status] || '-';
+    }
+    return claim;
   }
 }

@@ -110,9 +110,11 @@ export class ArapService {
     const billNo = await this.nextBillNo(tenantId, dto.type, date);
 
     let voucherId: number | null = null;
+    let settleSubjectId: number | null = null;
     if ((dto.type === 2 || dto.type === 4) && dto.generateVoucher !== false && dto.settleSubjectCode) {
       const subjects = await this.prisma.subject.findMany({ where: { tenantId } });
       const settleSubject = subjects.find((s) => s.code === dto.settleSubjectCode);
+      settleSubjectId = settleSubject?.id ?? null;
       const arSubject = subjects.find((s) => s.code === '1122');
       const apSubject = subjects.find((s) => s.code === '2202');
       if (!settleSubject || !arSubject || !apSubject) throw new BadRequestException('缺少必要科目(1002/1122/2202)');
@@ -150,7 +152,9 @@ export class ArapService {
         dueDate: dto.dueDate ? new Date(dto.dueDate) : null,
         amount,
         memo: dto.memo,
-        settleSubjectId: undefined,
+        settleSubjectId,
+        settleType: dto.settleType || null,
+        settleNo: dto.settleNo || null,
         voucherId,
         createdBy: userId,
       } as never,
@@ -174,6 +178,9 @@ export class ArapService {
       this.prisma.arapBill.findFirst({ where: { id: dto.settleBillId, tenantId } }),
     ]);
     if (!openBill || !settleBill) throw new BadRequestException('单据不存在');
+    if (openBill.partnerId !== settleBill.partnerId) {
+      throw new BadRequestException('核销双方必须属于同一往来单位');
+    }
     if (!(openBill.type === 1 && settleBill.type === 2) && !(openBill.type === 3 && settleBill.type === 4)) {
       throw new BadRequestException('只能核销「应收↔收款」或「应付↔付款」组合');
     }

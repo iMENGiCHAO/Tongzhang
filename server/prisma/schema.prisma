@@ -408,6 +408,8 @@ model ArapBill {
   writtenOff    Decimal  @default(0) @db.Decimal(18, 2)
   memo          String?
   settleSubjectId Int? // 收付款时对应的资金科目(1001/1002xxx)
+  settleType    String? // 结算方式:现金/转账/银承/商承...
+  settleNo      String? // 支票号/交易流水号
   invoiceId     Int?
   voucherId     Int? // 生成的凭证
   status        Int      @default(1)

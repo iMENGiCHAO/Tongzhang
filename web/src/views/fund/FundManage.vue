@@ -320,8 +320,8 @@ async function onExport() {
   try {
     const kw = journalKeyword.value.trim()
     await exportExcel({
-      url: '/fund/accounts',
-      filename: '资金账户',
+      url: '/fund/journals',
+      filename: '资金日记账',
       params: {
         accountId: journalAccountId.value ?? undefined,
         year: journalYear.value,
@@ -330,7 +330,7 @@ async function onExport() {
         page: undefined,
         pageSize: undefined,
       },
-      loadingText: '资金账户 Excel',
+      loadingText: '资金日记账 Excel',
     })
   } finally {
     exporting.value = false

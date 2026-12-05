@@ -37,7 +37,7 @@ export class FundService {
   /** 日记账:已记账凭证中的现金/银行分录 */
   async journals(
     tenantId: number,
-    q: { accountId?: number; year?: number; month?: number; keyword?: string; page?: number; pageSize?: number },
+    q: { accountId?: number; year?: number; month?: number; keyword?: string; page?: number; pageSize?: number; all?: boolean },
   ) {
     const subjects = (await this.balance.subjectsOf(tenantId)).filter((s) => ['1001', '1002', '1012'].some((c) => s.code.startsWith(c)));
     const cashIds = new Set(subjects.map((s) => s.id));
@@ -75,7 +75,7 @@ export class FundService {
 
     const page = Math.max(1, q.page ?? 1);
     const pageSize = Math.min(200, Math.max(1, q.pageSize ?? 50));
-    const paged = rows.slice((page - 1) * pageSize, page * pageSize);
+    const paged = q.all ? rows : rows.slice((page - 1) * pageSize, page * pageSize);
     return {
       total: rows.length,
       page,
@@ -104,6 +104,8 @@ export class FundService {
     userId: number,
     dto: { accountId: number; csv: string },
   ) {
+    const account = await this.prisma.bankAccount.findFirst({ where: { id: dto.accountId, tenantId } });
+    if (!account) throw new NotFoundException('资金账户不存在');
     const lines = dto.csv.split(/\r?\n/).filter((l) => l.trim());
     if (lines.length < 2) throw new BadRequestException('对账单内容为空');
     let ok = 0;
