@@ -1,3 +1,6 @@
+-- 全量基线迁移(A28 重建):由 `prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script` 生成,
+-- 覆盖 schema.prisma 全部 32 张表(旧基线缺 PayrollBatch/PayrollItem/TokenRevocation/VoucherTemplate,且 ArapBill 缺结算字段)。
+-- 现有库均以 db push 建成、无 _prisma_migrations 记录,不受影响;干净库上 `prisma migrate deploy` 将执行本文件完成建库。
 -- CreateSchema
 CREATE SCHEMA IF NOT EXISTS "public";
 
@@ -181,6 +184,60 @@ CREATE TABLE "SummaryLib" (
 );
 
 -- CreateTable
+CREATE TABLE "PayrollBatch" (
+    "id" SERIAL NOT NULL,
+    "tenantId" INTEGER NOT NULL,
+    "year" INTEGER NOT NULL,
+    "month" INTEGER NOT NULL,
+    "status" INTEGER NOT NULL DEFAULT 1,
+    "accrueVoucherId" INTEGER,
+    "payVoucherId" INTEGER,
+    "createdBy" INTEGER NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "PayrollBatch_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "PayrollItem" (
+    "id" SERIAL NOT NULL,
+    "tenantId" INTEGER NOT NULL,
+    "batchId" INTEGER NOT NULL,
+    "employeeId" INTEGER NOT NULL,
+    "gross" DECIMAL(18,2) NOT NULL,
+    "socialIns" DECIMAL(18,2) NOT NULL DEFAULT 0,
+    "tax" DECIMAL(18,2) NOT NULL DEFAULT 0,
+    "otherDed" DECIMAL(18,2) NOT NULL DEFAULT 0,
+    "net" DECIMAL(18,2) NOT NULL,
+    "remark" TEXT,
+
+    CONSTRAINT "PayrollItem_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "TokenRevocation" (
+    "id" SERIAL NOT NULL,
+    "jti" TEXT NOT NULL,
+    "expAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "TokenRevocation_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "VoucherTemplate" (
+    "id" SERIAL NOT NULL,
+    "tenantId" INTEGER NOT NULL,
+    "name" TEXT NOT NULL,
+    "word" TEXT NOT NULL DEFAULT '记',
+    "memo" TEXT,
+    "entries" JSONB NOT NULL,
+    "createdBy" INTEGER NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "VoucherTemplate_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "InitialBalance" (
     "id" SERIAL NOT NULL,
     "tenantId" INTEGER NOT NULL,
@@ -267,6 +324,8 @@ CREATE TABLE "ArapBill" (
     "writtenOff" DECIMAL(18,2) NOT NULL DEFAULT 0,
     "memo" TEXT,
     "settleSubjectId" INTEGER,
+    "settleType" TEXT,
+    "settleNo" TEXT,
     "invoiceId" INTEGER,
     "voucherId" INTEGER,
     "status" INTEGER NOT NULL DEFAULT 1,
@@ -491,6 +550,24 @@ CREATE UNIQUE INDEX "Employee_tenantId_code_key" ON "Employee"("tenantId", "code
 CREATE INDEX "SummaryLib_tenantId_idx" ON "SummaryLib"("tenantId");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "PayrollBatch_tenantId_year_month_key" ON "PayrollBatch"("tenantId", "year", "month");
+
+-- CreateIndex
+CREATE INDEX "PayrollItem_tenantId_idx" ON "PayrollItem"("tenantId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "PayrollItem_batchId_employeeId_key" ON "PayrollItem"("batchId", "employeeId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "TokenRevocation_jti_key" ON "TokenRevocation"("jti");
+
+-- CreateIndex
+CREATE INDEX "TokenRevocation_expAt_idx" ON "TokenRevocation"("expAt");
+
+-- CreateIndex
+CREATE INDEX "VoucherTemplate_tenantId_idx" ON "VoucherTemplate"("tenantId");
+
+-- CreateIndex
 CREATE INDEX "InitialBalance_tenantId_subjectId_idx" ON "InitialBalance"("tenantId", "subjectId");
 
 -- CreateIndex
@@ -582,6 +659,12 @@ ALTER TABLE "Partner" ADD CONSTRAINT "Partner_tenantId_fkey" FOREIGN KEY ("tenan
 
 -- AddForeignKey
 ALTER TABLE "Employee" ADD CONSTRAINT "Employee_deptId_fkey" FOREIGN KEY ("deptId") REFERENCES "Department"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PayrollItem" ADD CONSTRAINT "PayrollItem_employeeId_fkey" FOREIGN KEY ("employeeId") REFERENCES "Employee"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PayrollItem" ADD CONSTRAINT "PayrollItem_batchId_fkey" FOREIGN KEY ("batchId") REFERENCES "PayrollBatch"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "InitialBalance" ADD CONSTRAINT "InitialBalance_subjectId_fkey" FOREIGN KEY ("subjectId") REFERENCES "Subject"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

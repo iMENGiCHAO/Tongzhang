@@ -99,6 +99,7 @@ import {
   periodList,
 } from '@/api/modules'
 import { fmtMoney, PERIOD_STATUS } from '@/utils/format'
+import { pickDefaultClosingPeriod } from '@/utils/period-default'
 import { Calendar, InfoFilled, Operation, CircleCheckFilled, CircleCloseFilled, WarningFilled } from '@element-plus/icons-vue'
 import PageHeader from '@/components/PageHeader.vue'
 import SectionCard from '@/components/SectionCard.vue'
@@ -137,12 +138,8 @@ async function loadPeriods(pickDefault = false) {
     const res = await periodList()
     periods.value = res?.list || []
     if (pickDefault) {
-      const list = periods.value
-      let def: any = null
-      for (let i = list.length - 1; i >= 0; i--) {
-        if (list[i].status !== 2) { def = list[i]; break }
-      }
-      if (!def && list.length) def = list[list.length - 1]
+      // A14:默认选首个"进行中"期间(下一期要结的账);旧逻辑从尾部倒扫会误选未来最远月份
+      const def = pickDefaultClosingPeriod(periods.value as any)
       periodId.value = def ? def.id : null
     }
   } catch {

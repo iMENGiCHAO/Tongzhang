@@ -1,11 +1,12 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { IsArray, IsBoolean, IsInt, IsOptional, IsString, MinLength } from 'class-validator';
-import { createReadStream } from 'fs';
+import { readFileSync } from 'fs';
 import { CurrentUser, OpLog, Perm, Public, SessionUser, CurrentTid } from '../../common/decorators';
 import { PrismaService } from '../../prisma.service';
 import { metrics } from '../../common/metrics';
 import { SystemService } from './system.service';
+import { ResponseSentError } from '../../common/excel';
 
 class CreateUserDto {
   @IsString()
@@ -299,8 +300,16 @@ export class SystemController {
   @Perm('system:backup')
   download(@Param('name') name: string, @Res({ passthrough: true }) res: Response) {
     const p = this.svc.backupPath(name);
-    res.setHeader('Content-Type', 'application/octet-stream');
-    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(name)}"`);
-    createReadStream(p).pipe(res);
+    // 必须同步把字节写完并抛 ResponseSentError 标记:
+    // 若用 createReadStream().pipe(res) 异步管道,controller 会先同步返回,
+    // EnvelopeInterceptor 在 headersSent 之前抢先 res.json() 包装成 envelope,
+    // 客户端拿到的就是 37 字节 JSON 而不是 .gz 文件。
+    const buf = readFileSync(p);
+    res.setHeader('Content-Type', 'application/gzip');
+    const encoded = encodeURIComponent(name).replace(/['()]/g, escape).replace(/\*/g, '%2A');
+    res.setHeader('Content-Disposition', `attachment; filename="${encoded}"; filename*=UTF-8''${encoded}`);
+    res.setHeader('Content-Length', String(buf.length));
+    res.send(buf);
+    throw new ResponseSentError();
   }
 }

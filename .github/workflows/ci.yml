@@ -47,9 +47,9 @@ jobs:
           pnpm approve-builds --all || true
           pnpm install --frozen-lockfile
 
-      - name: 初始化数据库(建表 + 种子)
+      - name: 初始化数据库(迁移基线 + 种子)
         run: |
-          pnpm db:push
+          pnpm exec prisma migrate deploy
           pnpm db:seed
 
       - name: 单元测试
@@ -100,6 +100,9 @@ jobs:
         run: |
           pnpm typecheck
           pnpm typecheck:strict
+
+      - name: 单元测试(适配层 + 纯函数)
+        run: pnpm test
 
       - name: 生产构建
         run: pnpm build

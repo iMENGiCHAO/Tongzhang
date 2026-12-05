@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview --port 5174",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
-    "typecheck:strict": "vue-tsc --noEmit -p tsconfig.strict.json"
+    "typecheck:strict": "vue-tsc --noEmit -p tsconfig.strict.json",
+    "test": "tsx --test \"src/utils/*.test.ts\""
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",
@@ -25,6 +26,7 @@
     "@vitejs/plugin-vue": "^5.2.1",
     "puppeteer-core": "^25.9.0",
     "sass": "^1.103.1",
+    "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "unplugin-auto-import": "^21.1.0",
     "unplugin-vue-components": "^32.1.0",

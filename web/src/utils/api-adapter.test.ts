@@ -37,7 +37,35 @@ test('账龄分析保留原始列表并同时提供汇总', () => {
   assert.equal(result.buckets[1].receivable, 50)
 })
 
-test('报销审批明细保留备注和发票合计', () => {
+test('资产列表(A13):后端对象带 list 时返回 {list,total}', () => {
+  const result = Adapters.assetList({
+    list: [
+      { id: 1, name: '笔记本电脑', cardNo: 'ZC-001', originalValue: '12000.00', acquiredDate: '2026-01-15', status: 1 },
+      { id: 2, name: '打印机', cardNo: 'ZC-002', originalValue: 3000, acquiredDate: '2026-02-01', status: 1 },
+    ],
+    total: 2,
+  })
+  assert.ok(Array.isArray(result.list))
+  assert.equal(result.list.length, 2)
+  assert.equal(result.total, 2)
+  assert.equal(result.list[0].cardNo, 'ZC-001')
+})
+
+test('资产列表(A13):后端返回纯数组时也返回 {list,total}', () => {
+  const result = Adapters.assetList([
+    { id: 1, name: '笔记本电脑', cardNo: 'ZC-001', originalValue: '12000.00', acquiredDate: '2026-01-15', status: 1 },
+  ])
+  assert.ok(Array.isArray(result.list))
+  assert.equal(result.list.length, 1)
+  assert.equal(result.total, 1)
+  assert.equal(result.list[0].purchaseDate, '2026-01-15')
+})
+
+test('资产列表(A13):空输入返回空集合', () => {
+  assert.deepEqual(Adapters.assetList(null), { list: [], total: 0 })
+})
+
+test('报销审批明细保留备注和发票合计(原用例)', () => {
   const result = Adapters.claimDetail({
     id: 1, title: '差旅报销', items: [{ id: 9, expenseType: '差旅费', amount: 200, invoiceCount: 2, invoiceTotal: 198.5, remark: '北京出差住宿' }],
   })

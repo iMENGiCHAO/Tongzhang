@@ -57,6 +57,9 @@ cd server
 pnpm install --prod
 pnpm exec prisma db push
 pnpm run build
+
+# 创建首个管理员账号(生产模式 seed 不建演示账号,必须手动建号)
+pnpm run admin:create -- --username admin --password '<强密码>' --real-name '系统管理员'
 NODE_ENV=production node dist/main.js
 
 # 前端(放 :5173,纯静态)
@@ -65,6 +68,16 @@ pnpm install
 pnpm run build
 # 产物在 web/dist/,用 nginx/apache 托管
 ```
+
+> **建号说明**:`admin:create` 创建 `isSuper=true` 的超管并关联 ADMIN 角色;
+> 可加 `--tenant <账套id>` 同时关联账套。账号已存在时需显式加 `--reset-password`
+> 才会重置密码(只改密码与姓名,不改角色与权限)。参数校验失败会打印用法。
+> Docker 部署对应命令:`docker compose exec api pnpm run admin:create -- --username admin --password '<强密码>' --real-name '系统管理员'`。
+
+> **存量库接入迁移基线(A28)**:早期库由 `db push` 建成、无迁移记录。在存量库上首次执行
+> `pnpm exec prisma migrate deploy` 会因表已存在而报错——这是预期行为。改用:
+> `pnpm exec prisma migrate resolve --applied 0_init` 把基线登记为已应用(只写 `_prisma_migrations`,不动业务表)。
+> 此后升级一律走 `migrate deploy`,不再用 `db push`。
 
 ---
 
@@ -343,7 +356,7 @@ MCP Server 与主服务同机部署即可(stdio 由客户端拉起):
 - [ ] HTTPS 反向代理(Nginx/Caddy),HTTP 强跳
 - [ ] 数据库:`pg_dump` 定时备份(cron + 异地),备份文件做过恢复演练
 - [ ] 附件:`ATTACHMENT_DRIVER` 评估(多实例必须 S3/MinIO);磁盘纳入监控
-- [ ] 账号:管理员改默认密码;演示账号(README 中的)删除或改密;建 AI 专用账号
+- [ ] 账号:用 `pnpm run admin:create` 建首个管理员(生产 seed 不建演示账号);管理员改默认密码;演示账号(README 中的)删除或改密;建 AI 专用账号
 - [ ] CORS:如无跨域需求保持默认同源;需要时 CORS_ORIGIN 显式白名单
 - [ ] 观测:访问日志落盘轮转;health 接入探活/告警(db.ms 持续 > 100ms 需关注)
 - [ ] 压测与容量:按凭证量评估(10 万级内现有索引足够;更大需评估报表查询)

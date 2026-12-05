@@ -443,9 +443,11 @@ export function adaptAsset(a: any): any {
   }
 }
 
-export function adaptAssetList(d: any): any[] {
-  const list = Array.isArray(d?.list) ? d.list : Array.isArray(d) ? d : []
-  return list.map(adaptAsset)
+// A13:与 adaptPartnerList 同范式,统一返回 { list, total }——
+// FixedAssets.vue 按页面读 res.list,返回裸数组会导致资产台账恒为空。
+export function adaptAssetList(d: any): any {
+  const list = Array.isArray(d?.list) ? d.list.map(adaptAsset) : Array.isArray(d) ? d.map(adaptAsset) : []
+  return { list, total: pickNumber(d?.total, list.length) }
 }
 
 // ==================== 报销 ====================

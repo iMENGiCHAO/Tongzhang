@@ -19,8 +19,13 @@ COPY --from=build /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/prisma ./prisma
+COPY docker/entrypoint.sh ./docker/entrypoint.sh
+RUN chmod +x ./docker/entrypoint.sh \
+ && mkdir -p /app/backups /app/uploads \
+ && chown -R node:node /app
 EXPOSE 3100
-# 启动:等库就绪(db push 重试至成功)→ 可选 DEMO_MODE=1 灌种子 → 起 API
-# 注意:镜像内 NODE_ENV=production,seed 的演示数据门控默认关闭,
-#      因此 DEMO_MODE=1 时必须同时显式设置 SEED_DEMO_ACCOUNTS=true 才会灌入演示账号与业务数据。
-CMD ["sh", "-c", "until node ./node_modules/prisma/build/index.js db push --skip-generate; do echo waiting-for-postgres; sleep 2; done; if [ x$DEMO_MODE = x1 ]; then SEED_DEMO_ACCOUNTS=true pnpm run db:seed || true; fi; exec node dist/main.js"]
+# 启动语义(A27):等库连通 → migrate deploy(失败即退出)→ 可选 DEMO_MODE=1 灌种子(失败即退出)→ 起 API
+USER node
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3100)+'/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+ENTRYPOINT ["./docker/entrypoint.sh"]

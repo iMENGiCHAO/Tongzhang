@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { exec } from 'child_process';
-import { existsSync, mkdirSync, readdirSync, statSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'fs';
 import { basename, join } from 'path';
 import { promisify } from 'util';
 import * as bcrypt from 'bcryptjs';
@@ -443,6 +443,8 @@ export class SystemService {
     try {
       await execAsync(cmd, { timeout: 120_000 });
     } catch (err) {
+      // pg_dump -f 在连接失败时也会先创建空文件,必须清理,避免留下 0 字节坏备份
+      try { if (existsSync(filePath)) unlinkSync(filePath); } catch { /* 清理失败不影响报错 */ }
       throw new BadRequestException(`备份失败:${(err as Error).message}`.slice(0, 400));
     }
     const size = statSync(filePath).size;
@@ -458,6 +460,8 @@ export class SystemService {
         const st = statSync(join(dir, f));
         return { fileName: f, size: st.size, createdAt: st.mtime };
       })
+      // 0 字节文件是 pg_dump 失败残留,不是有效备份
+      .filter((b) => b.size > 0)
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   }
 
