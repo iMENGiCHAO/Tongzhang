@@ -68,12 +68,18 @@ export function classifyVouchers(entries: ClassifyEntry[]): {
     const otherOutSum = others.reduce((s, l) => s + l.debit, 0);
 
     for (const o of others) {
-      if (o.credit > 0 && inflowTotal > 0) {
-        const amount = inflowTotal >= otherInSum ? o.credit : r2(inflowTotal * (o.credit / (otherInSum || 1)));
+      // 红冲凭证以负数入账:负数行与同号现金合计配对,冲减原流量行,
+      // 否则红冲的现金收付会被漏计,导致流量净额与科目余额勾稽不平。
+      if (o.credit !== 0 && inflowTotal !== 0 && Math.sign(o.credit) === Math.sign(inflowTotal)) {
+        const amount = Math.abs(inflowTotal) >= Math.abs(otherInSum)
+          ? o.credit
+          : r2(inflowTotal * (o.credit / (otherInSum || 1)));
         assignEntry(add, unmapped, o, 'inflow', amount);
       }
-      if (o.debit > 0 && outflowTotal > 0) {
-        const amount = outflowTotal >= otherOutSum ? o.debit : r2(outflowTotal * (o.debit / (otherOutSum || 1)));
+      if (o.debit !== 0 && outflowTotal !== 0 && Math.sign(o.debit) === Math.sign(outflowTotal)) {
+        const amount = Math.abs(outflowTotal) >= Math.abs(otherOutSum)
+          ? o.debit
+          : r2(outflowTotal * (o.debit / (otherOutSum || 1)));
         assignEntry(add, unmapped, o, 'outflow', amount);
       }
     }

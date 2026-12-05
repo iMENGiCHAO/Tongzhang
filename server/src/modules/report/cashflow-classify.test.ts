@@ -103,3 +103,13 @@ test('归集:金额四舍五入到分(比例分摊尾差)', () => {
   const total = r.rows.get('f0101') ?? 0;
   assert.ok(Math.abs(total - 10000) < 0.02, `f0101=${total}`);
 });
+ test('归集:红冲负数凭证按反向现金流计入', () => {
+   // 红冲「收款 500」:借 银行存款 -500 / 贷 应收账款 -500
+   const result = classifyVouchers([
+     { vid: 1, subjectId: 1, code: '100201', name: '银行存款', cashFlowType: 'BANK', debit: -500, credit: 0 },
+     { vid: 1, subjectId: 2, code: '1122', name: '应收账款', cashFlowType: null, debit: 0, credit: -500 },
+   ]);
+   // 现金减少 500 应计为「销售收现」行 -500(即流出),净增加额与余额勾稽一致
+   assert.equal(result.rows.get('f0101') ?? 0, -500);
+   assert.equal(result.unmapped.size, 0);
+ });
