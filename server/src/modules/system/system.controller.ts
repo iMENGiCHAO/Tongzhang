@@ -109,22 +109,22 @@ export class SystemController {
   @Post('users')
   @Perm('system:user')
   @OpLog('创建用户')
-  createUser(@Body() dto: CreateUserDto) {
-    return this.svc.createUser(dto);
+  createUser(@CurrentUser() user: SessionUser, @Body() dto: CreateUserDto) {
+    return this.svc.createUser(dto, user);
   }
 
   @Put('users/:id')
   @Perm('system:user')
   @OpLog('更新用户')
-  updateUser(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateUserDto) {
-    return this.svc.updateUser(id, dto);
+  updateUser(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateUserDto, @CurrentUser() user: SessionUser) {
+    return this.svc.updateUser(id, dto, user);
   }
 
   @Post('users/:id/reset-password')
   @Perm('system:user')
   @OpLog('重置用户密码')
-  resetPassword(@Param('id', ParseIntPipe) id: number, @Body() dto: { password: string }) {
-    return this.svc.resetPassword(id, dto.password);
+  resetPassword(@Param('id', ParseIntPipe) id: number, @Body() dto: { password: string }, @CurrentUser() user: SessionUser) {
+    return this.svc.resetPassword(id, dto.password, user);
   }
 
   // ===== 角色权限 =====

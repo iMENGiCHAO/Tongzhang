@@ -116,9 +116,25 @@ export class ReportController {
   }
 }
 
-/** 资产负债表 XLSX(三段式:资产 / 负债+权益) */
+/** 资产负债表 XLSX(左右对照:资产 / 负债及权益,与页面展示一致) */
 async function buildBsXlsx(company: string, year: number, month: number, data: any): Promise<Buffer> {
   const period = `${year}-${String(month).padStart(2, '0')}`;
+  // buildReport 返回 { rows: { rowKey, rowName, indent, bold, periodValue, ytdValue }[], balanceCheck }
+  // 与前端一致:以「资产总计」行为分界,左侧为资产段,右侧为负债及权益段
+  const rows: any[] = data?.rows || [];
+  const splitIdx = rows.findIndex((r: any) => r.rowKey === 'total_asset');
+  const a = splitIdx >= 0 ? rows.slice(0, splitIdx + 1) : rows;
+  const b = splitIdx >= 0 ? rows.slice(splitIdx + 1) : [];
+  const len = Math.max(a.length, b.length);
+  const paired: any[] = [];
+  for (let i = 0; i < len; i++) {
+    paired.push({
+      a_name: a[i]?.rowName || '',
+      a_cur: a[i] ? Number(a[i].periodValue ?? 0) : '',
+      b_name: b[i]?.rowName || '',
+      b_cur: b[i] ? Number(b[i].periodValue ?? 0) : '',
+    });
+  }
   return await buildXlsx({
     filename: `资产负债表-${period}`,
     companyName: company,
@@ -126,39 +142,12 @@ async function buildBsXlsx(company: string, year: number, month: number, data: a
       {
         name: '资产负债表',
         columns: [
-          { header: '资产类', key: 'a_name', width: 26 },
-          { header: '行次', key: 'a_line', width: 8, align: 'center' },
+          { header: '资产项目', key: 'a_name', width: 30 },
           { header: '期末余额', key: 'a_cur', width: 18, numFmt: '0.00' },
-          { header: '年初余额', key: 'a_open', width: 18, numFmt: '0.00' },
-          { header: '负债与权益类', key: 'b_name', width: 26 },
-          { header: '行次', key: 'b_line', width: 8, align: 'center' },
+          { header: '负债及权益项目', key: 'b_name', width: 30 },
           { header: '期末余额', key: 'b_cur', width: 18, numFmt: '0.00' },
-          { header: '年初余额', key: 'b_open', width: 18, numFmt: '0.00' },
         ],
-        rows: (() => {
-          const a = data?.assets?.items || [];
-          const b = data?.liabEq?.items || [];
-          const len = Math.max(a.length, b.length);
-          const out: any[] = [];
-          for (let i = 0; i < len; i++) {
-            out.push({
-              a_name: a[i]?.name || '', a_line: a[i]?.line || '',
-              a_cur: a[i]?.cur != null ? Number(a[i].cur) : '',
-              a_open: a[i]?.open != null ? Number(a[i].open) : '',
-              b_name: b[i]?.name || '', b_line: b[i]?.line || '',
-              b_cur: b[i]?.cur != null ? Number(b[i].cur) : '',
-              b_open: b[i]?.open != null ? Number(b[i].open) : '',
-            });
-          }
-          // 合计行
-          out.push({
-            a_name: '资产合计', a_line: '',
-            a_cur: Number(data?.assets?.totalCur || 0), a_open: Number(data?.assets?.totalOpen || 0),
-            b_name: '负债与权益合计', b_line: '',
-            b_cur: Number(data?.liabEq?.totalCur || 0), b_open: Number(data?.liabEq?.totalOpen || 0),
-          });
-          return out;
-        })(),
+        rows: paired,
       },
     ],
   });
@@ -175,14 +164,14 @@ async function buildIsXlsx(company: string, year: number, month: number, data: a
         name: '利润表',
         columns: [
           { header: '项目', key: 'name', width: 28 },
-          { header: '行次', key: 'line', width: 8, align: 'center' },
           { header: '本期金额', key: 'cur', width: 18, numFmt: '0.00' },
           { header: '本年累计', key: 'cum', width: 18, numFmt: '0.00' },
         ],
+        // buildReport 返回 { rows: { rowKey, rowName, periodValue(本期), ytdValue(本年累计) }[] }
         rows: (data?.rows || []).map((r: any) => ({
-          name: r.name, line: r.line || '',
-          cur: r.cur != null ? Number(r.cur) : '',
-          cum: r.cum != null ? Number(r.cum) : '',
+          name: r.rowName || '',
+          cur: Number(r.periodValue || 0),
+          cum: Number(r.ytdValue || 0),
         })),
       },
     ],
@@ -206,12 +195,21 @@ async function buildSummaryXlsx(company: string, year: number, month: number, da
         { header: '期末借方', key: 'endDebit', width: 16, numFmt: '0.00' },
         { header: '期末贷方', key: 'endCredit', width: 16, numFmt: '0.00' },
       ],
-      rows: (data?.rows || []).map((r: any) => ({
-        code: r.code, name: r.name,
-        openDebit: Number(r.openDebit || 0), openCredit: Number(r.openCredit || 0),
-        curDebit: Number(r.curDebit || 0), curCredit: Number(r.curCredit || 0),
-        endDebit: Number(r.endDebit || 0), endCredit: Number(r.endCredit || 0),
-      })),
+      // balanceSummary 返回 { list: { code, name, openDebit, openCredit, debit, credit, ytdDebit, ytdCredit, closeDebit, closeCredit }[], totals }
+      rows: [
+        ...(data?.list || []).map((r: any) => ({
+          code: r.code, name: r.name,
+          openDebit: Number(r.openDebit || 0), openCredit: Number(r.openCredit || 0),
+          curDebit: Number(r.debit || 0), curCredit: Number(r.credit || 0),
+          endDebit: Number(r.closeDebit || 0), endCredit: Number(r.closeCredit || 0),
+        })),
+        {
+          code: '合计', name: '',
+          openDebit: Number(data?.totals?.openDebit || 0), openCredit: Number(data?.totals?.openCredit || 0),
+          curDebit: Number(data?.totals?.debit || 0), curCredit: Number(data?.totals?.credit || 0),
+          endDebit: Number(data?.totals?.closeDebit || 0), endCredit: Number(data?.totals?.closeCredit || 0),
+        },
+      ],
     }],
   });
 }
@@ -232,13 +230,34 @@ async function buildDetailLedgerXlsx(company: string, year: number, fromM: numbe
         { header: '方向', key: 'dir', width: 8, align: 'center' },
         { header: '余额', key: 'balance', width: 16, numFmt: '0.00' },
       ],
-      rows: (data?.rows || []).map((r: any) => ({
-        date: r.date ? new Date(r.date).toISOString().slice(0, 10) : '',
-        voucher: r.voucher || '',
-        summary: r.summary || '',
-        debit: Number(r.debit || 0), credit: Number(r.credit || 0),
-        dir: r.dir || '', balance: Number(r.balance || 0),
-      })),
+      // detailLedger 返回 { subject, opening: { amount, side }, lines: { date, word, no, summary, debit, credit, direction, balance, balanceSide }[], totals: { debit, credit }, closing: { amount, side } }
+      rows: [
+        {
+          date: '', voucher: '', summary: '期初余额',
+          debit: '', credit: '',
+          dir: data?.opening?.side || '', balance: Number(data?.opening?.amount || 0),
+        },
+        ...(data?.lines || []).map((r: any) => ({
+          // 用本地时区格式化日期,避免 toISOString(UTC) 导致跨日偏移
+          date: r.date
+            ? `${new Date(r.date).getFullYear()}-${String(new Date(r.date).getMonth() + 1).padStart(2, '0')}-${String(new Date(r.date).getDate()).padStart(2, '0')}`
+            : '',
+          voucher: `${r.word ?? ''}-${r.no ?? ''}`,
+          summary: r.summary || '',
+          debit: Number(r.debit || 0), credit: Number(r.credit || 0),
+          dir: r.direction || '', balance: Number(r.balance || 0),
+        })),
+        {
+          date: '', voucher: '', summary: '本期合计',
+          debit: Number(data?.totals?.debit || 0), credit: Number(data?.totals?.credit || 0),
+          dir: '', balance: '',
+        },
+        {
+          date: '', voucher: '', summary: '期末余额',
+          debit: '', credit: '',
+          dir: data?.closing?.side || '', balance: Number(data?.closing?.amount || 0),
+        },
+      ],
     }],
   });
 }

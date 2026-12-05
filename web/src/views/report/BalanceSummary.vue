@@ -7,11 +7,11 @@
       :sub="`${year} 年 ${month} 月 · 各科目期初、本期发生、年累计与期末余额`"
     >
       <template #actions>
-        <el-select v-model="year" style="width: 130px" @change="loadData">
+        <el-select v-model="year" style="width: 130px" @change="onYearChange">
           <el-option v-for="y in yearOptions" :key="y" :label="`${y} 年`" :value="y" />
         </el-select>
         <el-select v-model="month" style="width: 110px" @change="loadData">
-          <el-option v-for="m in 12" :key="m" :label="`${m} 月`" :value="m" />
+          <el-option v-for="p in monthOptions" :key="p.id" :label="`${p.month} 月`" :value="p.month" />
         </el-select>
         <el-button type="primary" :icon="Search" :loading="loading" @click="loadData">查询</el-button>
         <el-button :icon="Download" @click="doExport">导出 CSV</el-button>
@@ -59,21 +59,36 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, Download, DataAnalysis, CircleCheckFilled, WarningFilled } from '@element-plus/icons-vue'
-import { reportBalanceSummary } from '@/api/modules'
+import { periodList, reportBalanceSummary } from '@/api/modules'
 import { downloadCsv, fmtMoney, toNum } from '@/utils/format'
 import PageHeader from '@/components/PageHeader.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
-const now = new Date()
-const yearOptions: number[] = []
-for (let y = now.getFullYear() - 3; y <= now.getFullYear() + 1; y++) yearOptions.push(y)
-
-const year = ref(now.getFullYear())
-const month = ref(now.getMonth() + 1)
+const periods = ref<any[]>([])
+const year = ref<number | null>(null)
+const month = ref<number | null>(null)
 const loading = ref(false)
 const list = ref<any[]>([])
 const totals = ref<any>(null)
+const yearOptions = computed(() => [...new Set(periods.value.map((p) => p.year))].sort((a, b) => b - a))
+const monthOptions = computed(() => periods.value.filter((p) => p.year === year.value).sort((a, b) => a.month - b.month))
+
+async function loadPeriods() {
+  const res: any = await periodList()
+  periods.value = res?.list || []
+  const open = periods.value.filter((p) => p.status === 1)
+  const selected = open[0] || periods.value[periods.value.length - 1]
+  year.value = selected?.year ?? null
+  month.value = selected?.month ?? null
+}
+
+async function onYearChange() {
+  if (!monthOptions.value.some((p) => p.month === month.value)) {
+    month.value = monthOptions.value[0]?.month ?? null
+  }
+  await loadData()
+}
 
 const balanced = computed(() => {
   const t = totals.value || {}
@@ -89,6 +104,7 @@ const ytdSum = computed(() => ({
 }))
 
 async function loadData() {
+  if (!year.value || !month.value) return
   loading.value = true
   try {
     const res: any = await reportBalanceSummary(year.value, month.value)
@@ -147,7 +163,13 @@ function doExport() {
   ElMessage.success('导出成功')
 }
 
-onMounted(loadData)
+onMounted(async () => {
+  try {
+    await loadPeriods()
+  } finally {
+    await loadData()
+  }
+})
 </script>
 
 <style scoped>

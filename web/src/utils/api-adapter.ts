@@ -229,21 +229,33 @@ const PERIOD_STATUS_NAME = (s: number) => ({ 0: '未开始', 1: '进行中', 2: 
 // ==================== 期初余额 ====================
 export function adaptInitialBalances(d: any): any {
   if (!d) return d
-  const rows = Array.isArray(d.list) ? d.list : []
-  return {
-    rows: rows.map((r: any) => ({
+  const list = (Array.isArray(d.list) ? d.list : []).map((r: any) => {
+    const balances = Array.isArray(r.balances)
+      ? r.balances.map((b: any) => ({
+          ...b,
+          direction: pickStr(b.direction, 'D'),
+          amount: pickNumber(b.amount),
+          partnerId: b.partnerId == null ? null : Number(b.partnerId),
+        }))
+      : []
+    const debit = balances.find((b: any) => b.direction === 'D')
+    const credit = balances.find((b: any) => b.direction === 'C')
+    return {
       subjectId: r.subjectId,
       code: pickStr(r.code),
       name: pickStr(r.name),
       category: pickNumber(r.category),
       direction: pickStr(r.direction, 'D'),
       assist: r.assist,
-      // 后端把金额放在 balances[{ periodId, debit, credit }]
-      // 默认取起始期间
-      _debit: r.balances?.[0]?.debit != null ? pickNumber(r.balances[0].debit) : 0,
-      _credit: r.balances?.[0]?.credit != null ? pickNumber(r.balances[0].credit) : 0,
-      _partnerId: undefined,
-    })),
+      balances,
+      _debit: debit?.amount ?? 0,
+      _credit: credit?.amount ?? 0,
+      _partnerId: balances.find((b: any) => b.partnerId != null)?.partnerId,
+    }
+  })
+  return {
+    list,
+    rows: list,
     tenantStatus: pickNumber(d.tenantStatus, 0),
     startYear: pickNumber(d.startYear, 2026),
     startMonth: pickNumber(d.startMonth, 1),
@@ -283,10 +295,10 @@ export function adaptArapList(d: any): any {
 // 账龄分析: 后端 list[{ partnerId, partnerName, b0_30, b31_60, ... }]
 // 转前端期望: { total, buckets: [...] }
 export function adaptAging(d: any): any {
-  if (!d) return { total: 0, buckets: [] }
+  if (!d) return { total: 0, buckets: [], list: [] }
   // d 已经是解包后的 data(可能含 list)
   const list = Array.isArray(d?.list) ? d.list : Array.isArray(d) ? d : []
-  if (!list.length) return { total: 0, buckets: [] }
+  if (!list.length) return { total: 0, buckets: [], list: [] }
 
   const receivable = { b0_30: 0, b31_60: 0, b61_90: 0, b90p: 0, total: 0, overdueTotal: 0 }
   const payable    = { b0_30: 0, b31_60: 0, b61_90: 0, b90p: 0, total: 0, overdueTotal: 0 }
@@ -305,6 +317,7 @@ export function adaptAging(d: any): any {
   receivable.overdueTotal = receivable.b31_60 + receivable.b61_90 + receivable.b90p
   payable.overdueTotal = payable.b31_60 + payable.b61_90 + payable.b90p
   return {
+    list,
     receivable,
     payable,
     total: receivable.total,
@@ -519,7 +532,9 @@ export function adaptClaimDetail(d: any): any {
           occurDate: asDateStr(it.occurDate),
           amount: pickNumber(it.amount),
           invoiceCount: pickNumber(it.invoiceCount, 0),
+          invoiceTotal: pickNumber(it.invoiceTotal),
           summary: pickStr(it.summary, '-'),
+          remark: pickStr(it.remark, '-'),
         }))
       : [],
     flow: Array.isArray(d.flow) ? d.flow : [],
@@ -621,7 +636,7 @@ export function adaptReportRows(d: any, kind: 'balance-sheet' | 'income' | 'summ
       isHeader: !!r.bold,
       isItem: !r.bold,
     }))
-    return { period: '2026-02', rows }
+    return { period: pickStr(d.period, '2026-02'), rows: raw }
   }
 
   return d

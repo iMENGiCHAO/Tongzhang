@@ -121,6 +121,7 @@ export const PERMISSION_CATALOG: { group: string; items: { code: string; name: s
     group: '业务模块',
     items: [
       { code: 'arap:manage', name: '应收应付管理' },
+      { code: 'payroll:manage', name: '工资核算' },
       { code: 'invoice:manage', name: '发票台账' },
       { code: 'fund:manage', name: '资金管理与银行对账' },
       { code: 'expense:create', name: '费用报销申请' },

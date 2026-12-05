@@ -6,6 +6,7 @@ import { promisify } from 'util';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../../prisma.service';
 import { ALL_PERMS } from '../../constants/master-data';
+import type { SessionUser } from '../../common/decorators';
 import { LedgerService } from '../ledger/ledger.service';
 
 const execAsync = promisify(exec);
@@ -56,7 +57,8 @@ export class SystemService {
     return { total, page, pageSize, list };
   }
 
-  async createUser(dto: {
+  async createUser(
+    dto: {
     username: string;
     password: string;
     realName: string;
@@ -66,11 +68,15 @@ export class SystemService {
     deptId?: number | null;
     roleIds?: number[];
     tenantIds?: number[];
-  }) {
+    },
+    actor: SessionUser,
+  ) {
     if (dto.username.trim().length < 2) throw new BadRequestException('用户名至少2个字符');
     if (!dto.password || dto.password.length < 6) throw new BadRequestException('密码至少6位');
     const dup = await this.prisma.user.findUnique({ where: { username: dto.username.trim() } });
     if (dup) throw new BadRequestException('用户名已存在');
+    // 越权防御:isSuper 仅当前全局超管可设置,普通租户管理员不得赋予
+    if (dto.isSuper && !actor.isSuper) throw new ForbiddenException('仅超级管理员可授予超管权限');
     return this.prisma.user.create({
       data: {
         username: dto.username.trim(),
@@ -78,7 +84,7 @@ export class SystemService {
         realName: dto.realName,
         phone: dto.phone,
         email: dto.email,
-        isSuper: dto.isSuper ?? false,
+        isSuper: actor.isSuper ? (dto.isSuper ?? false) : false,
         deptId: dto.deptId ?? null,
         userRoles: { create: (dto.roleIds ?? []).map((roleId) => ({ roleId })) },
         userTenants: {
@@ -100,9 +106,13 @@ export class SystemService {
       roleIds?: number[];
       tenantIds?: number[];
     },
+    actor: SessionUser,
   ) {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) throw new NotFoundException('用户不存在');
+    // 越权防御:isSuper 仅当前全局超管可设置;非超管的 isSuper 字段一律剥离(防自我提权/降级超管)
+    if (dto.isSuper === true && !actor.isSuper) throw new ForbiddenException('仅超级管理员可授予超管权限');
+    const isSuperChange = actor.isSuper ? dto.isSuper : undefined;
     return this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id },
@@ -111,7 +121,7 @@ export class SystemService {
           phone: dto.phone ?? undefined,
           email: dto.email ?? undefined,
           status: dto.status ?? undefined,
-          isSuper: dto.isSuper ?? undefined,
+          isSuper: isSuperChange ?? undefined,
           deptId: dto.deptId === undefined ? undefined : dto.deptId,
         },
       });
@@ -133,8 +143,12 @@ export class SystemService {
     });
   }
 
-  async resetPassword(id: number, password: string) {
+  async resetPassword(id: number, password: string, actor: SessionUser) {
     if (!password || password.length < 6) throw new BadRequestException('密码至少6位');
+    // 越权防御:不得重置权限高于自己的账号(超管仅可被超管重置)
+    const target = await this.prisma.user.findUnique({ where: { id } });
+    if (!target) throw new NotFoundException('用户不存在');
+    if (target.isSuper && !actor.isSuper) throw new ForbiddenException('无权重置超级管理员密码');
     await this.prisma.user.update({ where: { id }, data: { passwordHash: bcrypt.hashSync(password, 10) } });
     return { ok: true };
   }

@@ -163,6 +163,7 @@ const PERM_GROUPS: PermGroup[] = [
     group: '业务模块',
     items: [
       ['arap:manage', '应收应付管理'],
+      ['payroll:manage', '工资核算'],
       ['invoice:manage', '发票台账'],
       ['fund:manage', '资金管理与银行对账'],
       ['expense:create', '费用报销申请'],

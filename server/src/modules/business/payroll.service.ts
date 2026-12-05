@@ -14,6 +14,17 @@ import { periodSeq } from '../ledger/balance.service';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
+function amount(value: unknown, deduction = false): number {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n)) {
+    throw new BadRequestException(`${deduction ? '代扣' : '应发'}金额必须是有限数字`);
+  }
+  if (n < 0) {
+    throw new BadRequestException(`${deduction ? '代扣' : '应发'}金额不能为负`);
+  }
+  return r2(n);
+}
+
 export interface PayrollItemInput {
   employeeId: number;
   gross: number;
@@ -71,8 +82,25 @@ export class PayrollService {
     if (!b) throw new BadRequestException('工资批次不存在');
     if (b.status !== 1) throw new BadRequestException('批次已计提,不能修改,如需调整请先红冲相关凭证');
 
-    const valid = (items || []).filter((i) => Number(i.gross) >= 0);
+    const valid = (items || []).map((item) => {
+      const employeeId = Number(item.employeeId);
+      if (!Number.isInteger(employeeId) || employeeId <= 0) {
+        throw new BadRequestException('员工标识无效');
+      }
+      const gross = amount(item.gross);
+      const socialIns = amount(item.socialIns, true);
+      const tax = amount(item.tax, true);
+      const otherDed = amount(item.otherDed, true);
+      return { ...item, employeeId, gross, socialIns, tax, otherDed };
+    });
     if (!valid.length) throw new BadRequestException('至少一行工资数据');
+    const employeeIds = new Set<number>();
+    for (const item of valid) {
+      if (employeeIds.has(item.employeeId)) {
+        throw new BadRequestException(`员工 ${item.employeeId} 的工资行重复`);
+      }
+      employeeIds.add(item.employeeId);
+    }
     // 租户隔离:员工必须属于本账套在册名单
     const ownEmployees = await this.prisma.employee.findMany({
       where: { tenantId, status: 1 },
@@ -81,24 +109,25 @@ export class PayrollService {
     const ownIds = new Set(ownEmployees.map((e) => e.id));
     const foreign = valid.filter((i) => !ownIds.has(Number(i.employeeId)));
     if (foreign.length) throw new BadRequestException('存在非本账套在册员工的工资行,已拒绝');
-    for (const it of valid) {
-      const net = r2(Number(it.gross) - Number(it.socialIns || 0) - Number(it.tax || 0) - Number(it.otherDed || 0));
+    const writes = valid.map((it) => {
+      const net = r2(it.gross - it.socialIns - it.tax - it.otherDed);
       if (net < 0) throw new BadRequestException('实发不能为负:请检查代扣金额');
-      await this.prisma.payrollItem.upsert({
+      return this.prisma.payrollItem.upsert({
         where: { batchId_employeeId: { batchId, employeeId: Number(it.employeeId) } },
         create: {
           tenantId, batchId, employeeId: Number(it.employeeId),
-          gross: r2(Number(it.gross)), socialIns: r2(Number(it.socialIns || 0)),
-          tax: r2(Number(it.tax || 0)), otherDed: r2(Number(it.otherDed || 0)),
+          gross: it.gross, socialIns: it.socialIns,
+          tax: it.tax, otherDed: it.otherDed,
           net, remark: it.remark || null,
         },
         update: {
-          gross: r2(Number(it.gross)), socialIns: r2(Number(it.socialIns || 0)),
-          tax: r2(Number(it.tax || 0)), otherDed: r2(Number(it.otherDed || 0)),
+          gross: it.gross, socialIns: it.socialIns,
+          tax: it.tax, otherDed: it.otherDed,
           net, remark: it.remark || null,
         },
       });
-    }
+    });
+    await this.prisma.$transaction(writes);
     return { ok: true };
   }
 
@@ -221,7 +250,8 @@ export class PayrollService {
     if (periodSeq(year, month) < periodSeq(cur.year, cur.month)) {
       throw new BadRequestException(`工资期间 ${year}-${month} 早于当前业务期间 ${cur.year}-${cur.month},请调整批次月份`);
     }
-    return `${year}-${String(month).padStart(2, '0')}-${kind === 'accrue' ? '28' : '28'}`;
+    const day = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   }
 
   private async requireSubject(tenantId: number, code: string) {
