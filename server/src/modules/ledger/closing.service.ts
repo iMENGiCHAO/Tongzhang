@@ -257,7 +257,8 @@ export class ClosingService {
 
     for (const a of assets) {
       if (a.acquiredDate >= monthStart) continue; // 当月新增次月起提
-      if (a.status === 3 && (!a.disposeDate || a.disposeDate > monthEnd)) continue; // 处置后月份停止
+      // 处置资产仅处置当月照提:disposeDate 必须落在本月区间内,否则跳过
+      if (a.status === 3 && (!a.disposeDate || a.disposeDate < monthStart || a.disposeDate > monthEnd)) continue;
       const prevAccum = await this.prisma.depreciationRecord.aggregate({
         where: { assetId: a.id },
         _sum: { depAmount: true },

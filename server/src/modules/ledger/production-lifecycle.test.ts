@@ -140,6 +140,7 @@ test('删除折旧凭证清理记录使期间可重新计提', async () => {
     },
     attachment: { deleteMany: async () => ({}) },
     depreciationRecord: { deleteMany: async (args: any) => { deleted.push(args); return {} } },
+    $transaction: async (fn: (tx: any) => Promise<unknown>) => fn(prisma),
   }
   await new VoucherService(prisma as any, {} as any).remove(1, 9)
   assert.equal(deleted.length, 1)
@@ -153,3 +154,18 @@ for (const [quarter, expected] of [[2, '2026-06-30'], [3, '2026-09-30']] as cons
     assert.equal(result.range.to, expected)
   })
 }
+
+test('作废收付款自动凭证解除单据关联', async () => {
+  const updates: any[] = []
+  const prisma = {
+    voucher: {
+      findFirst: async () => ({ id: 12, tenantId: 1, status: 1, sourceType: 2 }),
+      update: async () => ({ id: 12, status: 3 }),
+    },
+    arapBill: { updateMany: async (args: any) => { updates.push(args); return {} } },
+    $transaction: async (fn: (tx: any) => Promise<unknown>) => fn(prisma),
+  }
+  await new VoucherService(prisma as any, {} as any).voidVoucher(1, 12)
+  assert.equal(updates.length, 1)
+  assert.equal(updates[0].data.voucherId, null)
+})

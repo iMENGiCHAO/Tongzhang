@@ -477,10 +477,12 @@ export class VoucherService {
     const v = await this.getVoucherOrThrow(tenantId, id);
     if (v.status !== 1) throw new BizException(ERR.VOUCHER_STATUS, '只有待审核状态的凭证可以驳回');
     if (v.createdBy === userId) throw new BizException(ERR.FORBIDDEN, '制单人与审核人不能相同');
-    await this.rollbackSourceEffects(v);
-    return this.prisma.voucher.update({
-      where: { id },
-      data: { status: 0, rejectReason: reason || '驳回' },
+    return this.prisma.$transaction(async (tx) => {
+      await this.rollbackSourceEffects(v, tx);
+      return tx.voucher.update({
+        where: { id },
+        data: { status: 0, rejectReason: reason || '驳回' },
+      });
     });
   }
 
@@ -533,17 +535,21 @@ export class VoucherService {
   async voidVoucher(tenantId: number, id: number) {
     const v = await this.getVoucherOrThrow(tenantId, id);
     if (v.status !== 0 && v.status !== 1) throw new BizException(ERR.VOUCHER_STATUS, '仅草稿或待审核凭证可作废');
-    await this.rollbackSourceEffects(v);
-    return this.prisma.voucher.update({ where: { id }, data: { status: 3 } });
+    return this.prisma.$transaction(async (tx) => {
+      await this.rollbackSourceEffects(v, tx);
+      return tx.voucher.update({ where: { id }, data: { status: 3 } });
+    });
   }
 
   async remove(tenantId: number, id: number) {
     const v = await this.getVoucherOrThrow(tenantId, id);
     if (v.status !== 0) throw new BizException(ERR.VOUCHER_STATUS, '只有草稿状态的凭证可以删除');
-    await this.rollbackSourceEffects(v);
-    await this.prisma.attachment.deleteMany({ where: { ownerType: 'voucher', ownerId: id } });
-    await this.prisma.voucher.delete({ where: { id } });
-    return { deleted: true };
+    return this.prisma.$transaction(async (tx) => {
+      await this.rollbackSourceEffects(v, tx);
+      await tx.attachment.deleteMany({ where: { ownerType: 'voucher', ownerId: id } });
+      await tx.voucher.delete({ where: { id } });
+      return { deleted: true };
+    });
   }
 
   /** 红冲:对已记账凭证生成等额反向红字新凭证 */
@@ -589,33 +595,42 @@ export class VoucherService {
   }
 
   /** 自动凭证被驳回、作废、红冲或删除时，源单与账面必须保持一致。 */
-  private async rollbackSourceEffects(voucher: { id: number; tenantId: number; sourceType: number }) {
+  private async rollbackSourceEffects(
+    voucher: { id: number; tenantId: number; sourceType: number },
+    tx: Prisma.TransactionClient = this.prisma as unknown as Prisma.TransactionClient,
+  ) {
     const { id, tenantId, sourceType } = voucher;
     if (sourceType === SOURCE_TYPES.DEPRECIATION) {
-      await this.prisma.depreciationRecord.deleteMany({ where: { tenantId, voucherId: id } });
+      await tx.depreciationRecord.deleteMany({ where: { tenantId, voucherId: id } });
       return;
     }
     if (sourceType === SOURCE_TYPES.EXPENSE) {
-      await this.prisma.expenseClaim.updateMany({
+      await tx.expenseClaim.updateMany({
         where: { tenantId, payVoucherId: id },
         data: { status: 4, currentNode: '待付款', payVoucherId: null, paidAt: null },
       });
       return;
     }
     if (sourceType === SOURCE_TYPES.ASSET_DISPOSE) {
-      await this.prisma.fixedAsset.updateMany({
+      await tx.fixedAsset.updateMany({
         where: { tenantId, disposeVoucherId: id },
         data: { status: 1, disposeDate: null, disposeAmount: null, disposeType: null, disposeVoucherId: null },
       });
       return;
     }
-    const batch = await this.prisma.payrollBatch.findFirst({
+    if (sourceType === SOURCE_TYPES.ARAP) {
+      // 收付款单自动凭证回退:解除单据-凭证关联,单据回到未记账状态
+      await tx.arapBill.updateMany({ where: { tenantId, voucherId: id }, data: { voucherId: null } });
+      return;
+    }
+    // 工资批次回退(其余自动凭证类型或手工兜底)
+    const batch = await tx.payrollBatch.findFirst({
       where: { tenantId, OR: [{ accrueVoucherId: id }, { payVoucherId: id }] },
     });
     if (batch?.accrueVoucherId === id) {
-      await this.prisma.payrollBatch.update({ where: { id: batch.id }, data: { status: 1, accrueVoucherId: null } });
+      await tx.payrollBatch.update({ where: { id: batch.id }, data: { status: 1, accrueVoucherId: null } });
     } else if (batch?.payVoucherId === id) {
-      await this.prisma.payrollBatch.update({ where: { id: batch.id }, data: { status: 2, payVoucherId: null } });
+      await tx.payrollBatch.update({ where: { id: batch.id }, data: { status: 2, payVoucherId: null } });
     }
   }
 

@@ -149,6 +149,11 @@ export class SystemService {
     const target = await this.prisma.user.findUnique({ where: { id } });
     if (!target) throw new NotFoundException('用户不存在');
     if (target.isSuper && !actor.isSuper) throw new ForbiddenException('无权重置超级管理员密码');
+    // 越权防御:非超管只能重置与本操作者存在共同账套归属的用户(User 为全局模型)
+    if (!actor.isSuper) {
+      const link = await this.prisma.userTenant.findFirst({ where: { userId: id, tenantId: actor.tid } });
+      if (!link) throw new ForbiddenException('只能重置本账套用户的密码');
+    }
     await this.prisma.user.update({ where: { id }, data: { passwordHash: bcrypt.hashSync(password, 10) } });
     return { ok: true };
   }

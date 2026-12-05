@@ -16,7 +16,7 @@ import type { SessionUser } from '../../common/decorators'
 const SUPER: SessionUser = { uid: 1, tid: 0, username: 'admin', realName: '系统管理员', isSuper: true, perms: [] }
 const TENANT_ADMIN: SessionUser = { uid: 2, tid: 1, username: 'tenantadmin', realName: '租户管理员', isSuper: false, perms: ['system:user'] }
 
-function makeHarness(users: Record<number, Record<string, unknown>> = {}) {
+function makeHarness(users: Record<number, Record<string, unknown>> = {}, links?: Record<number, number[]>) {
   const calls: { userCreate: any[]; userUpdate: any[]; txUserUpdate: any[]; roleCreate: any[]; roleUpdate: any[] } = {
     userCreate: [], userUpdate: [], txUserUpdate: [], roleCreate: [], roleUpdate: [],
   }
@@ -33,6 +33,12 @@ function makeHarness(users: Record<number, Record<string, unknown>> = {}) {
       findUnique: async ({ where }: any) => (where.id !== undefined ? users[where.id] ?? null : null),
       create: async ({ data }: any) => { calls.userCreate.push(data); return { id: 99, ...data } },
       update: async (a: any) => { calls.userUpdate.push(a); return { id: a.where.id, ...(users[a.where.id] ?? {}), ...a.data } },
+    },
+    userTenant: {
+      findFirst: async ({ where }: any) => {
+        const map = links ?? Object.fromEntries(Object.keys(users).map((k) => [Number(k), [1]]))
+        return (map[where.userId] ?? []).includes(where.tenantId) ? { id: 1 } : null
+      },
     },
     $transaction: async (fn: (t: typeof tx) => unknown) => fn(tx),
     role: {
@@ -149,4 +155,24 @@ test('角色可保存含 payroll:manage 的权限集', async () => {
   const b = makeHarness()
   await b.svc.updateRole(1, { permissions: ['payroll:manage'] })
   assert.equal(b.calls.roleUpdate.length, 1)
+})
+
+// ---------- 缺陷2:跨账套重置密码 ----------
+
+test('非超管不能重置其他账套用户密码', async () => {
+  const { svc, calls } = makeHarness(
+    { 7: { id: 7, isSuper: false } },
+    { 7: [2] },
+  )
+  await assert.rejects(
+    svc.resetPassword(7, 'NewPass@123', TENANT_ADMIN),
+    ForbiddenException,
+  )
+  assert.equal(calls.userUpdate.length, 0, '跨账套重置不得写入')
+})
+
+test('非超管可重置本账套用户密码(归属校验后仍可用)', async () => {
+  const { svc } = makeHarness({ 3: { id: 3, isSuper: false } }, { 3: [1] })
+  const r = await svc.resetPassword(3, 'NewPass@123', TENANT_ADMIN)
+  assert.equal(r.ok, true)
 })
