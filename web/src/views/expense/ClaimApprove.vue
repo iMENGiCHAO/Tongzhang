@@ -22,7 +22,7 @@
           clearable
           :prefix-icon="Search"
           style="width: 240px"
-          @keyup.enter="search"
+          @keydown.enter="search"
           @clear="search"
         />
         <el-button type="primary" :icon="Search" @click="search">查询</el-button>

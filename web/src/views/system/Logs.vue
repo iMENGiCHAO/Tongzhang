@@ -15,7 +15,7 @@
           clearable
           :prefix-icon="User"
           style="width: 200px"
-          @keyup.enter="search"
+          @keydown.enter="search"
         />
         <el-input
           v-model="query.keyword"
@@ -23,7 +23,7 @@
           clearable
           :prefix-icon="Search"
           style="width: 260px"
-          @keyup.enter="search"
+          @keydown.enter="search"
         />
         <el-date-picker
           v-model="dateRange"

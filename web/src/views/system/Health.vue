@@ -1,7 +1,7 @@
 <template>
   <div class="health-page">
-    <PageHeader title="系统健康检查" subtitle="一键检测前后端连通性、Token 状态、各业务模块" icon="DataAnalysis" />
-    <SectionCard title="环境信息" icon="Cpu">
+    <PageHeader title="系统健康检查" sub="一键检测前后端连通性、Token 状态、各业务模块" :icon="DataAnalysis" />
+    <SectionCard title="环境信息" :icon="Cpu">
       <el-descriptions :column="2" border>
         <el-descriptions-item label="前端 URL">{{ frontendUrl }}</el-descriptions-item>
         <el-descriptions-item label="后端 URL">{{ backendUrl }}</el-descriptions-item>
@@ -12,7 +12,7 @@
       </el-descriptions>
     </SectionCard>
 
-    <SectionCard title="连通性 + 关键接口" icon="Link">
+    <SectionCard title="连通性 + 关键接口" :icon="Link">
       <div class="probe-actions">
         <el-button type="primary" :icon="Refresh" :loading="running" @click="runAll">开始检测</el-button>
         <el-button :icon="Delete" @click="clearCache">清登录态</el-button>
@@ -44,7 +44,7 @@
       </div>
     </SectionCard>
 
-    <SectionCard title="常见问题排查" icon="QuestionFilled">
+    <SectionCard title="常见问题排查" :icon="QuestionFilled">
       <ol class="checklist">
         <li>如果<strong>接口全 401</strong>:Token 失效,点上方"清登录态"重新登录</li>
         <li>如果<strong>Excel 导出 0KB</strong>:浏览器拦截了下载,检查浏览器下载设置;或后端 /api/v1/vouchers?format=xlsx 直接测一下大小</li>

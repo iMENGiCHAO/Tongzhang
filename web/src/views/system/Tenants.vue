@@ -1,13 +1,13 @@
 <template>
   <div class="tenants-page">
-    <PageHeader title="账套管理" subtitle="企业基本信息、启用期间、所属账套列表——支持多个公司切换" icon="OfficeBuilding">
+    <PageHeader title="账套管理" sub="企业基本信息、启用期间、所属账套列表——支持多个公司切换" :icon="OfficeBuilding">
       <template #actions>
         <el-button :icon="Refresh" @click="loadAll">刷新</el-button>
       </template>
     </PageHeader>
 
     <!-- 当前账套的企业信息(企业抬头) -->
-    <SectionCard title="当前账套 · 企业信息" icon="Shop" v-if="current">
+    <SectionCard title="当前账套 · 企业信息" :icon="Shop" v-if="current">
       <el-form :model="currentForm" :rules="rules" ref="formRef" label-width="120px" class="tenant-form">
         <el-row :gutter="20">
           <el-col :span="12">
@@ -71,7 +71,7 @@
     </SectionCard>
 
     <!-- 我可访问的所有账套 -->
-    <SectionCard title="我的账套" icon="Folder">
+    <SectionCard title="我的账套" :icon="Folder">
       <template #actions>
         <el-button type="primary" :icon="Plus" size="small" @click="openCreate" v-if="auth.user?.isSuper">新建账套</el-button>
       </template>

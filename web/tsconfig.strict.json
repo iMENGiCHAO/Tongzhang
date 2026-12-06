@@ -4,22 +4,23 @@
     "strict": true,
     "noImplicitAny": true,
     "noImplicitThis": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    "types": ["vite/client", "node"]
   },
   "vueCompilerOptions": {
     "strictTemplates": true
   },
   "include": [
     "src/env.d.ts",
-    "src/utils/theme.ts",
-    "src/components/ThemeToggle.vue",
-    "src/components/PageHeader.vue",
-    "src/layout/MainLayout.vue",
-    "src/views/Login.vue",
-    "src/views/Dashboard.vue",
-    "src/views/voucher/VoucherList.vue",
-    "src/views/voucher/VoucherEdit.vue",
-    "src/views/report/BalanceSheet.vue",
-    "src/views/payroll/Payroll.vue"
+    "src/shims-vue.d.ts",
+    "src/api/**/*.ts",
+    "src/utils/**/*.ts",
+    "src/stores/**/*.ts",
+    "src/router/**/*.ts",
+    "src/config/**/*.ts",
+    "src/components/**/*.vue",
+    "src/layout/**/*.vue",
+    "src/views/**/*.vue",
+    "scripts/**/*.ts"
   ]
 }
