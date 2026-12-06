@@ -83,6 +83,22 @@ export class AuthService {
     };
   }
 
+
+  /** 吊销整个 refresh family;所有数据库写入完成前不返回。 */
+  private async revokeRefreshFamily(familyId: string): Promise<void> {
+    const family = await this.prisma.refreshSession.findMany({
+      where: { familyId, revokedAt: null },
+      select: { id: true, jti: true, expAt: true },
+    });
+    await Promise.all(
+      family.map((s) =>
+        this.prisma.refreshSession
+          .update({ where: { id: s.id }, data: { revokedAt: new Date() } })
+          .catch(() => undefined)
+          .then(() => TokenBlacklist.add(s.jti, s.expAt.getTime())),
+      ),
+    );
+  }
   async login(username: string, password: string, ip = 'unknown'): Promise<AuthResult> {
     // A29:限流键 = IP + 用户名;失败文案统一,不泄露剩余次数/账号存在性
     const now = Date.now();
@@ -112,16 +128,7 @@ export class AuthService {
       if (!session) throw new Error('no-session');
       if (session.revokedAt) {
         // 复用检测:已轮换的令牌再次出现 → 判定泄露,吊销整个令牌族
-        const family = await this.prisma.refreshSession.findMany({
-          where: { familyId: session.familyId, revokedAt: null },
-          select: { id: true, jti: true, expAt: true },
-        });
-        for (const s of family) {
-          this.prisma.refreshSession
-            .update({ where: { id: s.id }, data: { revokedAt: new Date() } })
-            .catch(() => undefined);
-          TokenBlacklist.add(s.jti, s.expAt.getTime());
-        }
+        await this.revokeRefreshFamily(session.familyId);
         throw new Error('reuse-detected');
       }
       // S3:条件原子轮换。并发请求中只有一个能把 revokedAt 从 null 改为时间戳。
@@ -131,16 +138,7 @@ export class AuthService {
       });
       if (rotated.count !== 1) {
         // 另一个并发请求已消费本令牌;按复用处理并吊销整个令牌族。
-        const family = await this.prisma.refreshSession.findMany({
-          where: { familyId: session.familyId, revokedAt: null },
-          select: { id: true, jti: true, expAt: true },
-        });
-        for (const s of family) {
-          this.prisma.refreshSession
-            .update({ where: { id: s.id }, data: { revokedAt: new Date() } })
-            .catch(() => undefined);
-          TokenBlacklist.add(s.jti, s.expAt.getTime());
-        }
+        await this.revokeRefreshFamily(session.familyId);
         throw new Error('reuse-detected');
       }
       return this.buildAuth(payload.uid, payload.tid ?? null, session.familyId);

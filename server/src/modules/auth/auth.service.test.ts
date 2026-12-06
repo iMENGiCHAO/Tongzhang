@@ -257,3 +257,87 @@ test('L2:启动配置解析会同时校验 refresh token TTL', () => {
     else process.env.JWT_REFRESH_EXPIRES_IN = savedRefresh;
   }
 });
+test('L3:复用检测抛错前必须等待整族吊销写入完成', async () => {
+  let resolveRevocation!: () => void;
+  const revocationDone = new Promise<void>((resolve) => {
+    resolveRevocation = resolve;
+  });
+  const prisma = {
+    user: {
+      findUnique: async () => ({ status: 1 }),
+    },
+    refreshSession: {
+      findUnique: async () => ({
+        id: 1,
+        userId: 7,
+        jti: 'reused-jti',
+        familyId: 'family-1',
+        expAt: new Date(Date.now() + 60_000),
+        revokedAt: new Date(),
+      }),
+      findMany: async () => [
+        { id: 2, jti: 'family-jti', expAt: new Date(Date.now() + 60_000) },
+      ],
+      update: async () => {
+        await revocationDone;
+        return {};
+      },
+    },
+  };
+  const jwt = {
+    verifyAsync: async () => ({ uid: 7, tid: 3, jti: 'reused-jti' }),
+  };
+  const service = new AuthService(prisma as any, jwt as any);
+
+  const pending = service.refresh('reused-token');
+  let settled = false;
+  void pending.catch(() => { settled = true; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(settled, false, '整族吊销尚未完成时不得提前拒绝请求');
+
+  resolveRevocation();
+  await assert.rejects(() => pending, /刷新令牌无效或已过期/);
+});
+
+test('L3:竞争失败分支抛错前必须等待整族吊销写入完成', async () => {
+  let resolveRevocation!: () => void;
+  const revocationDone = new Promise<void>((resolve) => {
+    resolveRevocation = resolve;
+  });
+  const prisma = {
+    user: {
+      findUnique: async () => ({ status: 1 }),
+    },
+    refreshSession: {
+      findUnique: async () => ({
+        id: 1,
+        userId: 7,
+        jti: 'contested-jti',
+        familyId: 'family-1',
+        expAt: new Date(Date.now() + 60_000),
+        revokedAt: null,
+      }),
+      findMany: async () => [
+        { id: 2, jti: 'family-jti', expAt: new Date(Date.now() + 60_000) },
+      ],
+      updateMany: async () => ({ count: 0 }),
+      update: async () => {
+        await revocationDone;
+        return {};
+      },
+    },
+  };
+  const jwt = {
+    verifyAsync: async () => ({ uid: 7, tid: 3, jti: 'contested-jti' }),
+  };
+  const service = new AuthService(prisma as any, jwt as any);
+
+  const pending = service.refresh('contested-token');
+  let settled = false;
+  void pending.catch(() => { settled = true; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(settled, false, '竞争失败分支整族吊销未完成时不得提前拒绝请求');
+
+  resolveRevocation();
+  await assert.rejects(() => pending, /刷新令牌无效或已过期/);
+});
