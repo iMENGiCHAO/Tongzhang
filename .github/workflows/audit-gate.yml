@@ -1,0 +1,73 @@
+name: Dependency Audit Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A32 依赖漏洞门禁:
+# - server / web 各自执行 pnpm audit --prod --json
+# - high/critical 未被 security/audit-exceptions.json 中的有效例外豁免 → 失败阻断
+# - 例外必须带 expiresAt;过期例外自动失效并阻断
+# 独立成 workflow,避免与 ci.yml 主线改动冲突
+
+jobs:
+  audit-server:
+    name: 后端依赖漏洞门禁(high/critical 阻断)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4.1.0
+        with:
+          version: 11.22.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: server/pnpm-lock.yaml
+
+      - name: 安装依赖
+        run: |
+          pnpm approve-builds --all || true
+          pnpm install --frozen-lockfile
+
+      - name: audit 门禁(high/critical 阻断 + 例外到期校验)
+        run: pnpm audit:gate
+
+  audit-web:
+    name: 前端依赖漏洞门禁(high/critical 阻断)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4.1.0
+        with:
+          version: 11.22.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: server/pnpm-lock.yaml
+
+      - name: 安装后端依赖(门禁脚本宿主)
+        run: |
+          pnpm approve-builds --all || true
+          pnpm install --frozen-lockfile
+
+      - name: 安装前端依赖
+        working-directory: web
+        run: |
+          pnpm approve-builds --all || true
+          pnpm install --frozen-lockfile
+
+      - name: audit 门禁(high/critical 阻断)
+        run: pnpm exec tsx scripts/audit-gate.ts --project ../web
