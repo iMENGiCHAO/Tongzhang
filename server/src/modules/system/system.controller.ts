@@ -156,8 +156,11 @@ export class SystemController {
   // ===== 操作日志 =====
   @Get('operation-logs')
   @Perm('system:log')
-  logs(@Query() q: { page?: number; pageSize?: number; username?: string; keyword?: string; from?: string; to?: string }) {
-    return this.svc.listLogs(q);
+  logs(
+    @CurrentUser() user: SessionUser,
+    @Query() q: { page?: number; pageSize?: number; username?: string; keyword?: string; from?: string; to?: string; scope?: string; tenantId?: number },
+  ) {
+    return this.svc.listLogs(q, user);
   }
 
   // ===== 账套 =====

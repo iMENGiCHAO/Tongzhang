@@ -6,6 +6,7 @@ import { promisify } from 'util';
 import * as bcrypt from 'bcryptjs';
 import { UserStateCache } from '../../common/user-state';
 import { validatePassword, passwordPolicyMessage } from '../../common/password-policy';
+import { buildLogWhere } from '../../common/oplog-filter';
 import { PrismaService } from '../../prisma.service';
 import { ALL_PERMS } from '../../constants/master-data';
 import type { SessionUser } from '../../common/decorators';
@@ -201,14 +202,12 @@ export class SystemService {
 
   // ==================== 操作日志 ====================
 
-  async listLogs(q: { page?: number; pageSize?: number; username?: string; keyword?: string; from?: string; to?: string }) {
-    const where = {
-      ...(q.username ? { username: { contains: q.username } } : {}),
-      ...(q.keyword ? { action: { contains: q.keyword } } : {}),
-      ...(q.from || q.to
-        ? { createdAt: { ...(q.from ? { gte: new Date(q.from) } : {}), ...(q.to ? { lte: new Date(`${q.to}T23:59:59`) } : {}) } }
-        : {}),
-    };
+  async listLogs(
+    q: { page?: number; pageSize?: number; username?: string; keyword?: string; from?: string; to?: string; scope?: string; tenantId?: number },
+    actor: { tid: number; isSuper: boolean },
+  ) {
+    // A1:账套隔离(A2 随本项闭环——自定义角色持 system:log 同样只能看本账套)
+    const where = buildLogWhere(q, actor);
     const page = Math.max(1, q.page ?? 1);
     const pageSize = Math.min(100, Math.max(1, q.pageSize ?? 20));
     const [total, rows] = await Promise.all([

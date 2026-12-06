@@ -272,6 +272,25 @@ async function main() {
   const fam = await api('POST', '/auth/refresh', { body: { refreshToken: rot.data.refreshToken } });
   assert(fam.code !== 0, 'A30:复用检测吊销整族,轮换出的新 token 也失效');
 
+  console.log('== 12. 数据维度与期末管控(A1/A6) ==');
+  // A1:操作日志必须带账套维度,且默认只返回当前账套
+  const adminAuth = await loginFull('admin', 'Admin@123');
+  const logsA1 = await api('GET', '/operation-logs?page=1&pageSize=20', { token: adminAuth.accessToken });
+  assert(logsA1.code === 0 && logsA1.data.list.length > 0, 'A1:操作日志可查');
+  assert(logsA1.data.list.every((l) => l.tenantId === adminAuth.currentTenantId), 'A1:日志均归属当前账套');
+  const logsAll = await api('GET', '/operation-logs?page=1&pageSize=20&scope=all', { token: adminAuth.accessToken });
+  assert(logsAll.code === 0 && logsAll.data.total >= logsA1.data.total, 'A1:超管可显式切全局视图');
+  // A6:结账清单必须含折旧/工资两个阻断项
+  const cl = await api('GET', `/closing/checklist?periodId=${febOpen.id}`, { token: cfoToken });
+  const depItem = cl.data.items.find((i) => i.key === 'depreciation_done');
+  const payItem = cl.data.items.find((i) => i.key === 'payroll_done');
+  assert(depItem && depItem.blocking === true, 'A6:结账清单含折旧阻断项');
+  assert(payItem && payItem.blocking === true, 'A6:结账清单含工资阻断项');
+  // 演示数据未计提折旧/工资时,两项必须被标记为未通过(漏计提不得结账)
+  assert(depItem.pass === false && payItem.pass === false, 'A6:漏提折旧/漏发工资被识别为未通过');
+  const closeBlocked2 = await api('POST', '/closing/close', { token: cfoToken, body: { periodId: febOpen.id } });
+  assert(closeBlocked2.code === 42008 && /折旧|工资/.test(String(closeBlocked2.message)), 'A6:漏提折旧/漏发工资时结账被阻断');
+
   console.log('\n========== E2E 结果 ==========');
   console.log(`通过 ${passed} / ${passed + failed}`);
   if (failed > 0) {

@@ -1,4 +1,5 @@
 import { ArgumentsHost, CallHandler, Catch, ExceptionFilter, HttpException, HttpStatus, Injectable, ExecutionContext, NestInterceptor } from '@nestjs/common';
+import { multerLimitMessage, ATTACHMENT_MAX_BYTES } from './upload-limits';
 import { Reflector } from '@nestjs/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
 import type { Response, Request } from 'express';
@@ -57,7 +58,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message: process.env.NODE_ENV !== 'production' ? String((exception as Error)?.message ?? exception) : '系统内部错误',
       data: null,
     };
-    if (exception instanceof HttpException) {
+    // A10:Multer 层错误(超大文件/非法类型)转 400 友好提示,不再当 500
+    const multerCode = (exception as { code?: string })?.code;
+    if (typeof multerCode === 'string' && multerCode.startsWith('LIMIT_')) {
+      status = HttpStatus.BAD_REQUEST;
+      payload = { code: 40000, message: multerLimitMessage(multerCode, ATTACHMENT_MAX_BYTES), data: null };
+    } else if (exception instanceof HttpException) {
       status = exception.getStatus();
       const body = exception.getResponse();
       if (typeof body === 'string') {
@@ -98,7 +104,7 @@ export class OperationLogInterceptor implements NestInterceptor {
     if (!prisma || !reflector) return next.handle();
 
     const http = ctx.switchToHttp();
-    const req = http.getRequest<Request & { user?: { uid: number; username: string } }>();
+    const req = http.getRequest<Request & { user?: { uid: number; username: string; tid?: number | null } }>();
     const method = req.method.toUpperCase();
     if (!MUTATING.has(method)) return next.handle();
 
@@ -112,6 +118,8 @@ export class OperationLogInterceptor implements NestInterceptor {
               data: {
                 userId: user?.uid ?? null,
                 username: user?.username ?? null,
+                // A1:记录操作发生的账套,供日志按账套隔离与审计
+                tenantId: user?.tid ?? null,
                 action: desc || `${method}`,
                 method,
                 path: (req.originalUrl || req.path || '').split('?')[0],
