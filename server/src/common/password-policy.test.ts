@@ -39,3 +39,18 @@ test('A31:非字符串输入被拒', () => {
   assert.equal(validatePassword(null).ok, false)
   assert.equal(validatePassword(123456 as any).ok, false)
 })
+
+test('A31:M2 数字替身 8/6/9 不能绕过弱口令黑名单', () => {
+  const weakPasswords = ['8aseball!2026', '6aseball!2026', 'dra9on!2026', 'dra6on!2026', 'p8ssw0rd!2026']
+  for (const password of weakPasswords) {
+    const r = validatePassword(password)
+    assert.equal(r.ok, false, `${password} 必须被拒绝`)
+    assert.ok(r.errors.some((e) => e.includes('常见')), `${password} 必须命中弱口令提示`)
+  }
+})
+
+test('A31:M2 归一化不得误杀强密码', () => {
+  for (const password of ['Xk9#mQ2vLp7!', 'Tz-Finance#2026', 'Str0ng#Pass2026', 'N3w#Pass#2026', 'Ledger2026!Books']) {
+    assert.equal(validatePassword(password).ok, true, `${password} 必须被放行`)
+  }
+})
