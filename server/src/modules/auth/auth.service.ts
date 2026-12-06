@@ -123,7 +123,25 @@ export class AuthService {
         }
         throw new Error('reuse-detected');
       }
-      await this.prisma.refreshSession.update({ where: { id: session.id }, data: { revokedAt: new Date() } });
+      // S3:条件原子轮换。并发请求中只有一个能把 revokedAt 从 null 改为时间戳。
+      const rotated = await this.prisma.refreshSession.updateMany({
+        where: { id: session.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      if (rotated.count !== 1) {
+        // 另一个并发请求已消费本令牌;按复用处理并吊销整个令牌族。
+        const family = await this.prisma.refreshSession.findMany({
+          where: { familyId: session.familyId, revokedAt: null },
+          select: { id: true, jti: true, expAt: true },
+        });
+        for (const s of family) {
+          this.prisma.refreshSession
+            .update({ where: { id: s.id }, data: { revokedAt: new Date() } })
+            .catch(() => undefined);
+          TokenBlacklist.add(s.jti, s.expAt.getTime());
+        }
+        throw new Error('reuse-detected');
+      }
       return this.buildAuth(payload.uid, payload.tid ?? null, session.familyId);
     } catch (e) {
       if (e instanceof UnauthorizedException) throw e;
