@@ -3,7 +3,7 @@ import type { Request } from 'express';
 import { IsInt, IsOptional, IsString, MinLength } from 'class-validator';
 import { AuthService } from './auth.service';
 import { PASSWORD_MIN_LENGTH } from '../../common/password-policy';
-import { CurrentUser, OpLog, Public, SessionUser } from '../../common/decorators';
+import { CurrentUser, getIp, OpLog, Public, SessionUser } from '../../common/decorators';
 
 export class LoginDto {
   @IsString()
@@ -48,7 +48,7 @@ export class AuthController {
   @Post('login')
   async login(@Req() req: Request, @Body() dto: LoginDto) {
     // A29:限流计数键组合 IP + 用户名,防止同 IP 换用户名绕过
-    return this.auth.login(dto.username.trim(), dto.password, clientIp(req));
+    return this.auth.login(dto.username.trim(), dto.password, getIp(req));
   }
 
   @Public()
@@ -93,11 +93,4 @@ export class AuthController {
 function bearerToken(req: Request): string {
   const authorization = req.headers.authorization || '';
   return authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
-}
-
-/** A29:取客户端真实 IP(反代场景优先 x-forwarded-for 首段) */
-function clientIp(req: Request): string {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.length) return fwd.split(',')[0].trim();
-  return req.socket?.remoteAddress || 'unknown';
 }

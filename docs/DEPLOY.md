@@ -140,7 +140,8 @@ server {
     proxy_pass         http://127.0.0.1:3100;
     proxy_set_header   Host              $host;
     proxy_set_header   X-Real-IP         $remote_addr;
-    proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+    # 后端只信任一层反代(trust proxy=1),必须覆盖客户端传入的 XFF。
+    proxy_set_header   X-Forwarded-For   $remote_addr;
     proxy_set_header   X-Forwarded-Proto $scheme;
     client_max_body_size 20m;   # 附件上传
   }
