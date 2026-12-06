@@ -76,7 +76,10 @@ export class ClosingService {
     // A6:本期折旧是否已计提(漏提折旧 → 成本费用少计,结账后账实不符)
     const monthStart = new Date(period.year, period.month - 1, 1);
     const monthEnd = new Date(period.year, period.month, 0);
-    const depRecordCount = await this.prisma.depreciationRecord.count({ where: { tenantId, periodId: period.id } });
+    const depRecords = await this.prisma.depreciationRecord.findMany({
+      where: { tenantId, periodId: period.id },
+      select: { assetId: true },
+    });
     const depAssets = await this.prisma.fixedAsset.findMany({
       where: {
         tenantId,
@@ -97,7 +100,7 @@ export class ClosingService {
       const accumulated = depAccumMap.get(a.id) ?? 0;
       depCandidates.push({ assetId: a.id, totalDep, accumulated });
     }
-    const dep = depreciationCheck(depRecordCount, depCandidates);
+    const dep = depreciationCheck(depRecords, depCandidates);
 
     // A6:本期工资是否已计提并发放
     const batch = await this.prisma.payrollBatch.findUnique({

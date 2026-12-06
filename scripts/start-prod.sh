@@ -9,8 +9,8 @@ cd "$ROOT/server"
 pnpm build
 
 echo "[FM] 同步数据库结构并灌注种子数据(幂等)..."
-pnpm exec prisma db push --skip-generate >/dev/null
-pnpm exec tsx prisma/seed.ts | tail -2 || true
+pnpm exec prisma migrate deploy   # A3/A24:生产一律走 migrate deploy,不再用 db push
+pnpm exec tsx prisma/seed.ts | tail -2   # A36:seed 失败即退出,不再吞错
 
 if ! pgrep -f "node dist/main.js" > /dev/null; then
   echo "[FM] 启动后端 http://127.0.0.1:3100 ..."

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { HttpException, HttpStatus } from '@nestjs/common'
 import {
   ATTACHMENT_MAX_BYTES,
   IMPORT_MAX_BYTES,
@@ -41,6 +42,8 @@ test('A10:fileFilter 拒绝非法类型(不把文件读进内存)', () => {
   assert.equal(called.ok, false)
   assert.ok(called.e, '非法类型必须回调错误')
   assert.ok(/仅支持/.test(String(called.e.message)))
+  assert.ok(called.e instanceof HttpException, '非法类型必须保留 HTTP 400 语义')
+  assert.equal((called.e as HttpException).getStatus(), HttpStatus.BAD_REQUEST)
 })
 
 test('A10:导入 fileFilter 只接受 Excel 类类型', () => {
@@ -50,6 +53,8 @@ test('A10:导入 fileFilter 只接受 Excel 类类型', () => {
   let ok2: any = null
   importFileFilter({} as any, { mimetype: 'image/png' } as any, (e: any, ok: boolean) => { ok2 = { e, ok } })
   assert.equal(ok2.ok, false)
+  assert.ok(ok2.e instanceof HttpException, '导入非法类型必须保留 HTTP 400 语义')
+  assert.equal((ok2.e as HttpException).getStatus(), HttpStatus.BAD_REQUEST)
 })
 
 test('A10:Multer 超限错误有友好文案', () => {
