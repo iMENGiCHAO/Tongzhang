@@ -214,7 +214,7 @@
           <div class="flow-diagram" :class="`flow-status-${detail.status}`">
             <div class="flow-nodes">
               <div
-                v-for="(n, i) in FLOW_NODES"
+                v-for="(n, i) in flowNodes"
                 :key="n.code"
                 class="flow-node"
                 :class="getNodeState(detail.status, n.code)"
@@ -268,6 +268,7 @@ import { Search, RefreshLeft, Finished, BellFilled, CircleCheckFilled, CircleClo
 import { exportExcel } from '@/utils/exporter'
 import { claimList, claimDetail, claimDecide, claimPay, subjectTree } from '@/api/modules'
 import { fmtMoney, fmtDate, fmtDateTime, CLAIM_STATUS, CLAIM_PHASE, SETTLE_TYPES } from '@/utils/format'
+import { useGmThreshold } from '@/composables/use-gm-threshold'
 import { useAuthStore } from '@/stores/auth'
 import PageHeader from '@/components/PageHeader.vue'
 import SectionCard from '@/components/SectionCard.vue'
@@ -320,13 +321,16 @@ const pendingCount = computed(() =>
 )
 
 /* ============ 流程图 5 节点 ============ */
-const FLOW_NODES = [
+/** A22: 总经理审批阈值随账套参数变化(取不到时回退默认 5000) */
+const { stageLabel, load: loadThreshold } = useGmThreshold()
+
+const flowNodes = computed(() => [
   { code: 'draft',    label: '员工提交',    subLabel: '草稿',          icon: markRaw(Plus) },
-  { code: 'boss',     label: '总经理审批',  subLabel: '≥ ¥5000 必走',  icon: markRaw(Finished) },
+  { code: 'boss',     label: '总经理审批',  subLabel: stageLabel.value, icon: markRaw(Finished) },
   { code: 'finance',  label: '财务复核',    subLabel: '票面核验',      icon: markRaw(EditPen) },
   { code: 'cashier',  label: '出纳付款',    subLabel: '选资金科目',    icon: markRaw(Wallet) },
   { code: 'done',     label: '已付款',      subLabel: '生成凭证',      icon: markRaw(CircleCheckFilled) },
-] as const
+])
 
 function getNodeState(status: number, code: string): string {
   if (status === 0) return code === 'draft' ? 'active' : 'pending'
@@ -527,6 +531,7 @@ async function openDetail(row: any) {
 }
 
 onMounted(() => {
+  loadThreshold()
   loadList()
   ensureSubjects()
 })

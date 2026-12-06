@@ -86,11 +86,11 @@
         </el-table-column>
         <el-table-column label="详情" min-width="280">
           <template #default="{ row }">
-            <el-tooltip v-if="row.detail" placement="top" effect="dark" :show-after="150" popper-class="log-detail-popper">
+            <el-tooltip v-if="row.detailText" placement="top" effect="dark" :show-after="150" popper-class="log-detail-popper">
               <template #content>
-                <div style="max-width: 440px; line-height: 1.7; word-break: break-all">{{ row.detail }}</div>
+                <div style="max-width: 440px; line-height: 1.7; word-break: break-all">{{ row.detailText }}</div>
               </template>
-              <span class="detail-cell">{{ trunc(row.detail) }}</span>
+              <span class="detail-cell">{{ trunc(row.detailTextLine) }}</span>
             </el-tooltip>
             <span v-else class="muted">-</span>
           </template>

@@ -19,6 +19,7 @@
     "src/router/**/*.ts",
     "src/config/**/*.ts",
     "src/components/**/*.vue",
+    "src/composables/**/*.ts",
     "src/layout/**/*.vue",
     "src/views/**/*.vue",
     "scripts/**/*.ts"

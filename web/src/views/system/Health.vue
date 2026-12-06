@@ -64,6 +64,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { exportExcel } from '@/utils/exporter'
+import { buildProbeUrl, judgeProbe } from '@/utils/health-probe'
 
 const auth = useAuthStore()
 const frontendUrl = location.origin
@@ -86,16 +87,17 @@ const running = ref(false)
 const expRunning = ref(false)
 const lastExportResult = ref<{ title: string; type: 'success' | 'warning' | 'error' | 'info'; detail: string } | null>(null)
 
+// A12: 探测 URL 必须带 /api/v1 前缀,否则 dev server 会返回 index.html
 const probes: { name: string; url: string; expectSize?: number }[] = [
-  { name: '后端 /health (免登录)', url: '/health' },
-  { name: '后端 /tenants/current', url: '/tenants/current' },
-  { name: '后端 /tenants/my', url: '/tenants/my' },
-  { name: '后端 /subjects/tree', url: '/subjects/tree' },
-  { name: '后端 /expense-claims', url: '/expense-claims?pageSize=1' },
-  { name: '后端 /dashboard/summary', url: '/dashboard/summary' },
-  { name: '导出:凭证 xlsx', url: '/vouchers?format=xlsx', expectSize: 1000 },
-  { name: '导出:科目 xlsx', url: '/subjects/list?format=xlsx', expectSize: 1000 },
-  { name: '导出:报销 xlsx', url: '/expense-claims?format=xlsx', expectSize: 500 },
+  { name: '后端 /health (免登录)', url: buildProbeUrl('/health') },
+  { name: '后端 /tenants/current', url: buildProbeUrl('/tenants/current') },
+  { name: '后端 /tenants/my', url: buildProbeUrl('/tenants/my') },
+  { name: '后端 /subjects/tree', url: buildProbeUrl('/subjects/tree') },
+  { name: '后端 /expense-claims', url: buildProbeUrl('/expense-claims?pageSize=1') },
+  { name: '后端 /dashboard/summary', url: buildProbeUrl('/dashboard/summary') },
+  { name: '导出:凭证 xlsx', url: buildProbeUrl('/vouchers?format=xlsx'), expectSize: 1000 },
+  { name: '导出:科目 xlsx', url: buildProbeUrl('/subjects/list?format=xlsx'), expectSize: 1000 },
+  { name: '导出:报销 xlsx', url: buildProbeUrl('/expense-claims?format=xlsx'), expectSize: 500 },
 ]
 
 const results = ref<ProbeResult[]>(probes.map((p) => ({
@@ -113,18 +115,21 @@ async function probeOne(p: typeof probes[number], token: string): Promise<ProbeR
     const note = `${size} bytes${p.expectSize && size < p.expectSize ? ' ← 不应小于预期!' : ''}`
     const first4 = new TextDecoder().decode(new Uint8Array(buf).slice(0, 4))
     const isJson = first4.trim().startsWith('{') || first4.trim().startsWith('[')
-    if (isJson) {
-      const text = new TextDecoder().decode(buf)
-      try {
-        const j = JSON.parse(text)
-        return { name: p.name, url: p.url, status: resp.ok && j.code === 0 ? 'ok' : 'fail', http: resp.status, ms, note: `${note} · JSON ${j.message || ''}` }
-      } catch {
-        return { name: p.name, url: p.url, status: 'fail', http: resp.status, ms, note: `${note} · 无法解析 JSON` }
-      }
-    }
-    // 二进制:看是不是 xlsx (BOM+<?xml)
+    // JSON 接口需要完整文本;二进制只看头,避免把大 xlsx 全量解码
+    const text = isJson
+      ? new TextDecoder().decode(buf)
+      : new TextDecoder().decode(new Uint8Array(buf).slice(0, 512))
+    // A12: 判定规则统一:JSON 必须 code===0;返回 HTML 一律失败(原来 HTML 反而被判成功)
+    const verdict = judgeProbe({ httpStatus: resp.status, bodyText: text, byteLength: size, expectSize: p.expectSize })
     const isXlsx = first4.includes('\u00ef') && size > 500
-    return { name: p.name, url: p.url, status: resp.ok && (p.expectSize ? size >= p.expectSize : size > 10) ? 'ok' : 'fail', http: resp.status, ms, note: `${note}${isXlsx ? ' · ✅ xlsx' : ''}` }
+    return {
+      name: p.name,
+      url: p.url,
+      status: verdict.ok ? 'ok' : 'fail',
+      http: resp.status,
+      ms,
+      note: `${note} · ${verdict.reason}${isXlsx ? ' · ✅ xlsx' : ''}`,
+    }
   } catch (err: any) {
     return { name: p.name, url: p.url, status: 'fail', http: 0, ms: Math.round(performance.now() - t0), note: `网络错误: ${err?.message || err}` }
   }
