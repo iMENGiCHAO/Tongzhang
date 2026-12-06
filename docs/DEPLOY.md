@@ -26,7 +26,7 @@
 psql -h 127.0.0.1 -U postgres -d postgres -c "CREATE DATABASE financial_mgmt ENCODING 'UTF8';"
 cd server
 pnpm install
-pnpm exec prisma db push
+pnpm exec prisma migrate deploy   # A3/A24:生产一律用 migrate deploy
 pnpm run db:seed
 
 # 启动
@@ -44,7 +44,7 @@ bash scripts/start-prod.sh
 ```
 
 脚本内部:
-1. `cd server && pnpm install && pnpm exec prisma db push && pnpm run build`
+1. `cd server && pnpm install && pnpm exec prisma migrate deploy && pnpm run build`
 2. `cd ../web && pnpm install && pnpm run build`
 3. 后台启 `node dist/main.js`(端口 3100)
 4. 后台启 `pnpm run preview`(端口 5173)
@@ -269,10 +269,10 @@ git pull
 cd server && pnpm install
 cd ../web && pnpm install
 
-# 3. 数据库迁移(无破坏性时用 db push,生产用 migrate)
+# 3. 数据库迁移(A3/A24:生产一律用 migrate deploy,禁止 db push)
 cd server
 pnpm exec prisma migrate deploy   # 生产
-# 或 pnpm exec prisma db push     # 开发
+# 本地开发如需推平 schema,可在开发机单独执行 pnpm db:push(脚本会打印告警);生产禁止
 
 # 4. 重新构建
 pnpm run build
