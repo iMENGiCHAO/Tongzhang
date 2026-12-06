@@ -38,6 +38,15 @@ async function bootstrap() {
   const { UserStateCache } = await import('./common/user-state');
   UserStateCache.init(app.get(PrismaService, { strict: false }));
 
+  // A30:清理已过期的刷新会话(表会随每次轮换新增记录),并按小时定期清理
+  const { pruneRefreshSessions } = await import('./common/refresh-session');
+  const prismaForPrune = app.get(PrismaService, { strict: false });
+  await pruneRefreshSessions(prismaForPrune);
+  const pruneTimer = setInterval(() => {
+    void pruneRefreshSessions(prismaForPrune);
+  }, 60 * 60 * 1000);
+  pruneTimer.unref?.();
+
   // 结构化访问日志:一行 JSON(method/path/status/耗时;>1s 标 slow;health 静默)
   const { metrics } = await import('./common/metrics');
   app.use((req: any, res: any, next: any) => {
