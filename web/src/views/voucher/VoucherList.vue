@@ -185,7 +185,22 @@
           </template>
         </el-table-column>
         <template #empty>
-          <EmptyState title="暂无凭证" description="点击右上角『录入凭证』开始记账">
+          <!-- A21: 接口报错时必须显示错误态 + 重试入口,不能伪装成『暂无凭证』 -->
+          <EmptyState
+            v-if="listState === 'error'"
+            title="凭证列表加载失败"
+            :description="listError || '请稍后重试,或检查后端服务是否正常'"
+          >
+            <template #action>
+              <el-button type="primary" :icon="Refresh" @click="loadList">重试</el-button>
+            </template>
+          </EmptyState>
+          <EmptyState
+            v-else-if="listState === 'loading'"
+            title="正在加载凭证…"
+            description="请稍候"
+          />
+          <EmptyState v-else title="暂无凭证" description="点击右上角『录入凭证』开始记账">
             <template #action>
               <el-button v-if="auth.hasPerm('voucher:create')" type="primary" :icon="Plus" @click="$router.push('/vouchers/new')">
                 录入凭证
@@ -281,6 +296,8 @@ import {
   voucherDetail,
 } from '@/api/modules'
 import { fmtMoney, fmtDate, voucherNo, VOUCHER_STATUS, SOURCE_TYPES, printHtml } from '@/utils/format'
+import { pickDefaultClosingPeriod } from '@/utils/period-default'
+import { resolveListState } from '@/utils/list-load-state'
 import { useAuthStore } from '@/stores/auth'
 import PageHeader from '@/components/PageHeader.vue'
 import SectionCard from '@/components/SectionCard.vue'
@@ -317,6 +334,10 @@ function onRowCommand(command: unknown, row: any) {
 
 const loading = ref(false)
 const list = ref<any[]>([])
+/** A21: 列表接口错误信息(不再被吞掉,页面据此显示错误态 + 重试) */
+const listError = ref<string | null>(null)
+/** A21: 列表状态:loading / error / empty / data */
+const listState = computed(() => resolveListState({ loading: loading.value, error: listError.value, count: list.value.length }))
 const exporting = ref(false)
 
 async function onExport() {
@@ -380,13 +401,14 @@ function periodLabel(p: any) {
   return `${p.year}-${String(p.month).padStart(2, '0')}`
 }
 
+/** 载入期间;没选期间时默认选『进行中』的那个(与结账页共用同一套规则) */
 async function loadPeriods() {
   try {
     const res: any = await periodList()
     periods.value = res.list || []
     if (!query.periodId && periods.value.length) {
-      const open = [...periods.value].reverse().find((p) => p.status !== 2)
-      query.periodId = (open || periods.value[periods.value.length - 1]).id
+      const def = pickDefaultClosingPeriod(periods.value as any)
+      query.periodId = (def || periods.value[periods.value.length - 1]).id
     }
   } catch { /* ignore */ }
 }
@@ -452,6 +474,7 @@ async function copyRow(row: any) {
 
 async function loadList() {
   loading.value = true
+  listError.value = null
   try {
     const params: Record<string, unknown> = {
       page: page.value,
@@ -463,8 +486,11 @@ async function loadList() {
     const res: any = await voucherList(params)
     list.value = res.list || []
     total.value = res.total || 0
-  } catch {
-    /* 拦截器已提示 */
+  } catch (e: any) {
+    /* A21: 保留错误信息,页面显示错误态 + 重试入口,不再伪装成『暂无凭证』 */
+    list.value = []
+    total.value = 0
+    listError.value = e?.message || '接口请求失败'
   } finally {
     loading.value = false
   }
@@ -490,7 +516,7 @@ async function onExpand(row: any, expanded: any[] | boolean) {
   }
 }
 
-function reset() {
+async function reset() {
   try { localStorage.removeItem(viewStorageKey()) } catch { /* 存储不可用时仍重置当前页面 */ }
   query.periodId = undefined
   query.status = undefined
@@ -499,6 +525,8 @@ function reset() {
   query.maxAmount = undefined
   dateRange.value = null
   pageSize.value = 20
+  // A20: 期间被清空后要重新选默认期间,否则列表请求不带 periodId
+  await loadPeriods()
   search()
 }
 
@@ -657,10 +685,11 @@ async function printVoucher(row: any) {
   } catch { /* 拦截器已提示 */ }
 }
 
-onMounted(() => {
+onMounted(async () => {
   restoreView()
-  loadPeriods()
-  loadList()
+  // A20: 必须先拿到期间再拉列表,首屏请求要带 periodId(期间控件与列表数据才对得上)
+  await loadPeriods()
+  await loadList()
 })
 </script>
 
