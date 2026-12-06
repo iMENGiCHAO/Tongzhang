@@ -226,3 +226,34 @@ test('M8:控制器只把请求头 access token 和 refresh token 交给服务端
   assert.equal(captured[1], 'signed-access-token', '服务端必须读取请求头中的 access token');
   assert.equal(captured[2], 'signed-refresh-token', '服务端必须校验 refresh token');
 });
+test('L2:非法 JWT_REFRESH_EXPIRES_IN 在认证配置解析时立即拒绝启动', () => {
+  const saved = process.env.JWT_REFRESH_EXPIRES_IN;
+  process.env.JWT_REFRESH_EXPIRES_IN = 'not-a-duration';
+  try {
+    assert.throws(
+      () => require('../../common/jwt-config').resolveJwtRefreshExpiresIn(),
+      /JWT_REFRESH_EXPIRES_IN/,
+    );
+  } finally {
+    if (saved === undefined) delete process.env.JWT_REFRESH_EXPIRES_IN;
+    else process.env.JWT_REFRESH_EXPIRES_IN = saved;
+  }
+});
+
+test('L2:启动配置解析会同时校验 refresh token TTL', () => {
+  const savedAccess = process.env.JWT_EXPIRES_IN;
+  const savedRefresh = process.env.JWT_REFRESH_EXPIRES_IN;
+  process.env.JWT_EXPIRES_IN = '15m';
+  process.env.JWT_REFRESH_EXPIRES_IN = 'not-a-duration';
+  try {
+    assert.throws(
+      () => require('../../common/jwt-config').resolveJwtRuntimeConfig(),
+      /JWT_REFRESH_EXPIRES_IN/,
+    );
+  } finally {
+    if (savedAccess === undefined) delete process.env.JWT_EXPIRES_IN;
+    else process.env.JWT_EXPIRES_IN = savedAccess;
+    if (savedRefresh === undefined) delete process.env.JWT_REFRESH_EXPIRES_IN;
+    else process.env.JWT_REFRESH_EXPIRES_IN = savedRefresh;
+  }
+});

@@ -4,7 +4,7 @@ import * as bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma.service';
 import { TokenBlacklist } from '../../common/token-blacklist';
-import { resolveJwtExpiresIn } from '../../common/jwt-config';
+import { resolveJwtExpiresIn, resolveJwtRefreshExpiresIn } from '../../common/jwt-config';
 import { LoginThrottle, LOGIN_FAILED_MESSAGE, LOGIN_USER_LOCK_MESSAGE } from '../../common/login-throttle';
 import { validatePassword, passwordPolicyMessage } from '../../common/password-policy';
 
@@ -58,7 +58,8 @@ export class AuthService {
     const refreshJti = randomUUID();
     // A30:refresh 会话入族(rotation 与复用检测的基础);同一次登录链路共用 familyId
     const fam = familyId ?? randomUUID();
-    const refreshTtlMs = parseDurationMs(process.env.JWT_REFRESH_EXPIRES_IN, 3 * 86400000);
+    const refreshExpiresIn = resolveJwtRefreshExpiresIn();
+    const refreshTtlMs = parseDurationMs(refreshExpiresIn, 3 * 86400000);
     await this.prisma.refreshSession.create({
       data: { userId: user.id, jti: refreshJti, familyId: fam, expAt: new Date(Date.now() + refreshTtlMs) },
     });
@@ -72,7 +73,7 @@ export class AuthService {
       perms,
     };
     const accessToken = this.jwt.sign(payload, { expiresIn: resolveJwtExpiresIn() });
-    const refreshToken = this.jwt.sign({ ...payload, jti: refreshJti }, { expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '3d' });
+    const refreshToken = this.jwt.sign({ ...payload, jti: refreshJti }, { expiresIn: refreshExpiresIn });
     return {
       accessToken,
       refreshToken,
