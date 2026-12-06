@@ -21,6 +21,7 @@ test('A6:全部候选资产均已计提折旧 → 通过', () => {
   )
   assert.equal(r.pass, true)
   assert.equal(r.pending, 0)
+  assert.ok(r.detail.includes('已计提折旧'))
 })
 
 test('A6:仅部分候选资产计提折旧 → 不通过并阻断结账', () => {
