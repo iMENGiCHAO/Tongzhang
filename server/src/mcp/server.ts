@@ -31,6 +31,8 @@ let token: string | null = null;
 const auditPrisma = process.env.DATABASE_URL ? new PrismaClient() : null;
 /** A35:调用方标识(登录用户名),用于配额与审计 */
 let callerId = MCP_USERNAME || 'unknown';
+/** A35:调用方用户 id(登录响应带回),写入审计便于按人追溯 */
+let callerUserId: number | null = null;
 /** A35:调用配额(默认每分钟 60 次,可用 MCP_QUOTA_PER_MINUTE 调整) */
 const quota = new McpQuota();
 
@@ -49,6 +51,7 @@ async function login(): Promise<string> {
     throw new Error(`MCP 登录失败(${res.status}): ${body?.message || '账号或密码错误'}`);
   }
   callerId = String(body?.data?.user?.username || MCP_USERNAME || 'unknown');
+  callerUserId = typeof body?.data?.user?.id === 'number' ? body.data.user.id : null;
   return body.data.accessToken as string;
 }
 
@@ -88,16 +91,17 @@ const subjectCode = z.string().describe('末级科目编码,如 100201(工商银
  * 审计只记录「谁、用什么工具、看了/写了什么、结果如何、耗时多久」,参数已脱敏。
  */
 async function runTool(name: string, args: any, handler: (a: any) => Promise<any>): Promise<any> {
-  const check = validateToolArgs(name, args);
-  if (!check.ok) {
-    const reason = `参数不合法:${check.reason ?? '未知原因'}`;
-    await recordAudit(name, args, 'rejected', 0, reason);
-    throw new Error(reason);
-  }
+  // A35(C):先计配额再校验参数 —— 否则非法参数洪水不消耗配额,却能无限写审计。
   const quotaDecision = quota.check(callerId);
   if (!quotaDecision.allowed) {
     const reason = `调用过于频繁,已达每分钟 ${quotaDecision.retryAfterSec} 秒内的上限,请稍后重试`;
     await recordAudit(name, args, 'quota', 0, reason);
+    throw new Error(reason);
+  }
+  const check = validateToolArgs(name, args);
+  if (!check.ok) {
+    const reason = `参数不合法:${check.reason ?? '未知原因'}`;
+    await recordAudit(name, args, 'rejected', 0, reason);
     throw new Error(reason);
   }
   const started = Date.now();
@@ -124,7 +128,7 @@ async function recordAudit(name: string, args: any, result: string, costMs: numb
     };
     await auditPrisma.operationLog.create({
       data: {
-        userId: null,
+        userId: callerUserId,
         username: callerId,
         tenantId: tenantIdFromToken(),
         action: `MCP:${name}`,
