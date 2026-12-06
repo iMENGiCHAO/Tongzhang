@@ -1,0 +1,14 @@
+[Unit]
+Description=每周日凌晨 4:00 执行 Tongzhang 数据库恢复演练(A37)
+Documentation=file:///opt/tongzhang/docs/DEPLOY.md
+
+[Timer]
+# 等价于 cron `0 4 * * 0`;由 cronToSystemdOnCalendar 生成,星期字段必须保留
+# (若退化成 '*-*-* 04:00:00' 会变成每天演练,与预期不符)
+OnCalendar=Sun *-*-* 04:00:00
+Persistent=true
+RandomizedDelaySec=300
+Unit=tongzhang-backup-drill.service
+
+[Install]
+WantedBy=timers.target

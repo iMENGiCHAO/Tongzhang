@@ -1,0 +1,18 @@
+[Unit]
+Description=Tongzhang PostgreSQL 恢复演练(A37)
+Documentation=file:///opt/tongzhang/docs/DEPLOY.md
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=tongzhang
+Group=tongzhang
+WorkingDirectory=/opt/tongzhang
+EnvironmentFile=-/etc/tongzhang/backup.env
+ExecStart=/usr/local/bin/pnpm --dir /opt/tongzhang/server run backup:drill
+SuccessExitStatus=0
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target

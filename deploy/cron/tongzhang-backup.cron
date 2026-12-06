@@ -1,0 +1,23 @@
+# Tongzhang 定时备份(A37)
+#
+# 安装(root):
+#   1) 把本段追加到 crontab: crontab -e(或写入 /etc/cron.d/tongzhang-backup 并 chmod 644)
+#   2) chmod 750 /opt/tongzhang/deploy/backup-cron-wrapper.sh
+#   3) 确保 /etc/tongzhang/backup.env 存在且权限 600:
+#        DATABASE_URL=postgresql://...:5432/financial_mgmt?schema=public
+#        BACKUP_DIR=/var/backups/tongzhang
+#        BACKUP_ENCRYPTION_KEY=<强口令>
+#        BACKUP_KEEP=14
+#   4) 环境变量需由 cron 显式加载(默认 cron 不读 /etc/environment)
+#
+# 备份频率可用 BACKUP_CRON 覆盖(分 时 日 月 周);
+# 对应 systemd timer 的 OnCalendar=*-*-* 03:00:00(每天);
+# 每周日演练对应 OnCalendar=Sun *-*-* 04:00:00(星期必须保留,不能退化成每天)。
+
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+
+0 3 * * * /opt/tongzhang/server/scripts/backup-cron-wrapper.sh >> /var/log/tongzhang-backup.log 2>&1
+
+# 每周日凌晨 4:00 做一次恢复演练(恢复到一次性临时库并校验关键表行数)
+0 4 * * 0 /opt/tongzhang/server/scripts/backup-cron-wrapper.sh --drill >> /var/log/tongzhang-backup.log 2>&1

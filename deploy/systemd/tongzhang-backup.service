@@ -1,0 +1,20 @@
+[Unit]
+Description=Tongzhang PostgreSQL 备份(A37)
+Documentation=file:///opt/tongzhang/docs/DEPLOY.md
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=tongzhang
+Group=tongzhang
+WorkingDirectory=/opt/tongzhang
+# 环境变量由 /etc/tongzhang/backup.env 提供(DATABASE_URL / BACKUP_DIR / BACKUP_ENCRYPTION_KEY)
+EnvironmentFile=-/etc/tongzhang/backup.env
+ExecStart=/usr/local/bin/pnpm --dir /opt/tongzhang/server run backup:run
+# 备份失败必须让 systemd 感知(用于告警/失败计数)
+SuccessExitStatus=0
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target
