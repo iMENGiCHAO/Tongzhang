@@ -68,8 +68,9 @@ step "7/7 MCP 冒烟 + 参数守卫探针(A35)"
 (cd "$ROOT/server" && MCP_API_BASE="http://127.0.0.1:${PORT}/api/v1" node scripts/mcp-smoke.mjs)
 (cd "$ROOT/server" && MCP_API_BASE="http://127.0.0.1:${PORT}/api/v1" node scripts/mcp-a35-probe.mjs)
 
-psql -d postgres -c "drop database if exists ${DB}" >/dev/null
-psql -d postgres -c "drop database if exists ${DB}_shadow" >/dev/null
+# 先停验证服务再删库:否则库仍被会话占用,drop 会失败并让脚本以非 0 退出
 cleanup
+psql -d postgres -c "drop database if exists ${DB} with (force)" >/dev/null
+psql -d postgres -c "drop database if exists ${DB}_shadow with (force)" >/dev/null
 
 printf '\n\033[1;32m全部验证通过\033[0m\n'
