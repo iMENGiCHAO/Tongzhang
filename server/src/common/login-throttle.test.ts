@@ -93,7 +93,7 @@ test('A29:登录成功会清掉该 IP 桶', () => {
   assert.equal(LoginThrottle.ipFailures.has(ip), false)
 })
 
-test('A29:clientIp 使用一层反代解析后的 req.ip,不会采信伪造 XFF 首段', () => {
+test('A29:getIp 使用一层反代解析后的 req.ip,不会采信伪造 XFF 首段', () => {
   const makeRequest = (spoofedFirstHop: string) => ({
     ip: '198.51.100.23',
     headers: { 'x-forwarded-for': `${spoofedFirstHop}, 198.51.100.23` },

@@ -4,13 +4,14 @@ import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { AppModule } from './app.module';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { attachAuthGuardDeps } from './common/guards';
 import { attachOpLogDeps } from './common/interceptors';
 import { PrismaService } from './prisma.service';
 import { resolveJwtExpiresIn, resolveJwtSecret } from './common/jwt-config';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { logger: ['error', 'warn', 'log'] });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn', 'log'] });
 
   // A29:仅信任一层反向代理。Express 会据此从代理链右侧选择可信地址并写入 req.ip。
   app.set('trust proxy', 1);
