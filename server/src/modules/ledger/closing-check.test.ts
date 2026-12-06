@@ -8,26 +8,39 @@ import { depreciationCheck, payrollCheck } from './closing-check'
  */
 
 test('A6:本期存在应提资产但未计提折旧 → 不通过', () => {
-  const r = depreciationCheck(0, [{ assetId: 1, totalDep: 12000, accumulated: 0 }])
+  const r = depreciationCheck([], [{ assetId: 1, totalDep: 12000, accumulated: 0 }])
   assert.equal(r.pass, false)
   assert.equal(r.pending, 1)
   assert.ok(r.detail.includes('折旧'))
 })
 
-test('A6:已计提折旧(存在折旧记录)→ 通过', () => {
-  const r = depreciationCheck(3, [{ assetId: 1, totalDep: 12000, accumulated: 0 }])
+test('A6:全部候选资产均已计提折旧 → 通过', () => {
+  const r = depreciationCheck(
+    [{ assetId: 1 }, { assetId: 2 }],
+    [{ assetId: 1, totalDep: 12000, accumulated: 0 }, { assetId: 2, totalDep: 6000, accumulated: 0 }],
+  )
   assert.equal(r.pass, true)
   assert.equal(r.pending, 0)
 })
 
+test('A6:仅部分候选资产计提折旧 → 不通过并阻断结账', () => {
+  const r = depreciationCheck(
+    [{ assetId: 1 }],
+    [{ assetId: 1, totalDep: 12000, accumulated: 0 }, { assetId: 2, totalDep: 6000, accumulated: 0 }],
+  )
+  assert.equal(r.pass, false)
+  assert.equal(r.pending, 1)
+  assert.ok(r.detail.includes('未计提折旧'))
+})
+
 test('A6:无应提资产(全部提足/本月新增)→ 通过,不阻断结账', () => {
-  const r = depreciationCheck(0, [])
+  const r = depreciationCheck([], [])
   assert.equal(r.pass, true)
   assert.ok(r.detail.includes('无') || r.detail === '')
 })
 
 test('A6:资产已提足累计折旧 → 不计入待提数', () => {
-  const r = depreciationCheck(0, [{ assetId: 1, totalDep: 12000, accumulated: 12000 }])
+  const r = depreciationCheck([], [{ assetId: 1, totalDep: 12000, accumulated: 12000 }])
   assert.equal(r.pass, true)
   assert.equal(r.pending, 0)
 })
