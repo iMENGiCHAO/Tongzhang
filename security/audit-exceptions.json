@@ -1,0 +1,14 @@
+[
+  {
+    "id": "GHSA-36xv-jgw5-4q75",
+    "module": "@nestjs/core",
+    "reason": "修复版本需升级到 @nestjs/core 11(大版本,含破坏性 API 变更:中间件/路由/异常过滤器重构)。当前 @nestjs/core 10.4.22 仅 moderate 级(下游 XSS 转义缺失),不满足 audit --audit-level high 门禁。计划在单独分支完成 NestJS 11 升级与全量回归后移除本条。",
+    "expiresAt": "2027-03-01"
+  },
+  {
+    "id": "GHSA-c6wh-w8c3-cv3g",
+    "module": "glob",
+    "reason": "glob 由 exceljs→archiver-utils/rimraf 间接引入,修复版本需 glob 14(大版本,API 与 Node 最低版本要求均变化)。该路径只在导出 xlsx 时使用,且为 moderate 级,不满足 audit --audit-level high 门禁。计划在 exceljs 升级或改用其它 xlsx 库时移除本条。",
+    "expiresAt": "2027-03-01"
+  }
+]
