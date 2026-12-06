@@ -6,8 +6,9 @@ services:
     image: postgres:16
     environment:
       POSTGRES_USER: ledger
-      # 生产部署必须通过 .env 覆盖:POSTGRES_PASSWORD=$(openssl rand -base64 24)
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-ledger_pg_pw_change_me}"
+      # A36:数据库口令必须由部署方显式提供,不再有仓库内公开的弱默认值。
+      # 生成方式:openssl rand -base64 24(写入 .env 或密钥管理)
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD 未设置。请先在 .env 中配置一个强口令,例如 openssl rand -base64 24}"
       POSTGRES_DB: financial_mgmt
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -20,11 +21,10 @@ services:
   server:
     build: ./server
     environment:
-      DATABASE_URL: postgresql://ledger:${POSTGRES_PASSWORD:-ledger_pg_pw_change_me}@db:5432/financial_mgmt?schema=public
-      # JWT 密钥必须 >= 32 位且不含 change-me / fm-dev-secret。
-      # 留空时后端会生成一次性随机密钥(每次容器重启变化,已登录 token 失效)。
-      # 生产部署请用 .env 传入固定强密钥,例如: JWT_SECRET=$(openssl rand -base64 48)
-      JWT_SECRET: "${JWT_SECRET:-}"
+      DATABASE_URL: postgresql://ledger:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD 未设置}@db:5432/financial_mgmt?schema=public
+      # A25:JWT 密钥必须显式提供 —— 留空会让后端每次重启生成一次性随机密钥,
+      # 全员掉线且多副本无法共享会话。生成方式:openssl rand -base64 48
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET 未设置。请在 .env 中配置一个 >= 32 位且不含 change-me 的强密钥}"
       PORT: "3100"
       DEMO_MODE: "${DEMO_MODE:-0}"
       # 演示数据开关:仅 DEMO_MODE=1 时才灌入演示账号与业务数据
@@ -42,7 +42,8 @@ services:
   web:
     build: ./web
     ports:
-      - "8080:80"
+      # A34:前端容器改用非 root 的 nginx-unprivileged,监听 8080
+      - "8080:8080"
     depends_on:
       - server
 

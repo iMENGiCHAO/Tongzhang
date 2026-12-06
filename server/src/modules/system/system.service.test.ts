@@ -165,7 +165,7 @@ test('非超管不能重置其他账套用户密码', async () => {
     { 7: [2] },
   )
   await assert.rejects(
-    svc.resetPassword(7, 'NewPass@123', TENANT_ADMIN),
+    svc.resetPassword(7, 'N3w#Pass#2026', TENANT_ADMIN),
     ForbiddenException,
   )
   assert.equal(calls.userUpdate.length, 0, '跨账套重置不得写入')
@@ -173,6 +173,6 @@ test('非超管不能重置其他账套用户密码', async () => {
 
 test('非超管可重置本账套用户密码(归属校验后仍可用)', async () => {
   const { svc } = makeHarness({ 3: { id: 3, isSuper: false } }, { 3: [1] })
-  const r = await svc.resetPassword(3, 'NewPass@123', TENANT_ADMIN)
+  const r = await svc.resetPassword(3, 'N3w#Pass#2026', TENANT_ADMIN)
   assert.equal(r.ok, true)
 })

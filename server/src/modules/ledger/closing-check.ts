@@ -20,12 +20,13 @@ export interface DepCheckResult {
 }
 
 /**
- * @param recordCount 本期已计提的折旧记录数
+ * @param recordedAssets 本期已计提的资产
  * @param candidates 本期应提资产(已剔除当月新增与已提足资产)
  */
-export function depreciationCheck(recordCount: number, candidates: DepCandidate[]): DepCheckResult {
-  if (recordCount > 0) return { pass: true, detail: `本期已计提折旧(${recordCount} 项)`, pending: 0 }
-  const pending = candidates.filter((c) => c.totalDep - c.accumulated > 0.004).length
+export function depreciationCheck(recordedAssets: Array<{ assetId: number }>, candidates: DepCandidate[]): DepCheckResult {
+  const recordedAssetIds = new Set(recordedAssets.map((record) => record.assetId))
+  const pendingCandidates = candidates.filter((c) => c.totalDep - c.accumulated > 0.004)
+  const pending = pendingCandidates.filter((candidate) => !recordedAssetIds.has(candidate.assetId)).length
   if (pending === 0) return { pass: true, detail: '本期无应提折旧资产', pending: 0 }
   return { pass: false, detail: `本期还有 ${pending} 项资产未计提折旧`, pending }
 }

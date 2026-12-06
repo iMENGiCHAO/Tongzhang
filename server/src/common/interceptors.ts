@@ -1,5 +1,5 @@
 import { ArgumentsHost, CallHandler, Catch, ExceptionFilter, HttpException, HttpStatus, Injectable, ExecutionContext, NestInterceptor } from '@nestjs/common';
-import { multerLimitMessage, ATTACHMENT_MAX_BYTES } from './upload-limits';
+import { multerLimitMessage, ATTACHMENT_MAX_BYTES, IMPORT_MAX_BYTES } from './upload-limits';
 import { Reflector } from '@nestjs/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
 import type { Response, Request } from 'express';
@@ -47,6 +47,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const res = ctx.getResponse<Response>();
+    const req = ctx.getRequest<Request>();
     // ⚠️ 关键: Controller 已直接 res.end(如 Excel 导出),不能再 res.json
     // 跳过 (否则抛 ERR_HTTP_HEADERS_SENT,导致整个请求挂死)
     if ((exception as any)?.__skipFilter || res.headersSent) {
@@ -58,15 +59,23 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message: process.env.NODE_ENV !== 'production' ? String((exception as Error)?.message ?? exception) : '系统内部错误',
       data: null,
     };
-    // A10:Multer 层错误(超大文件/非法类型)转 400 友好提示,不再当 500
+    // A10:Multer 层错误(超大文件/非法类型)保留 HTTP 状态并覆盖为中文提示
     const multerCode = (exception as { code?: string })?.code;
     if (typeof multerCode === 'string' && multerCode.startsWith('LIMIT_')) {
       status = HttpStatus.BAD_REQUEST;
-      payload = { code: 40000, message: multerLimitMessage(multerCode, ATTACHMENT_MAX_BYTES), data: null };
+      payload = { code: 40000, message: multerLimitMessage(multerCode, uploadMaxBytes(req)), data: null };
     } else if (exception instanceof HttpException) {
       status = exception.getStatus();
       const body = exception.getResponse();
-      if (typeof body === 'string') {
+      const message = exceptionMessage(body, exception.message);
+      const multerHttpCode = multerCodeFromMessage(message);
+      if (multerHttpCode) {
+        payload = {
+          code: status * 100,
+          message: multerLimitMessage(multerHttpCode, uploadMaxBytes(req)),
+          data: null,
+        };
+      } else if (typeof body === 'string') {
         payload = { code: status * 100, message: body, data: null };
       } else if (body && typeof body === 'object') {
         const b = body as Record<string, unknown>;
@@ -84,6 +93,30 @@ export class AllExceptionsFilter implements ExceptionFilter {
       console.error('[API ERROR]', exception);
     }
   }
+}
+
+function uploadMaxBytes(req: Request): number {
+  const path = (req.originalUrl || req.path || '').split('?')[0];
+  return path.endsWith('/vouchers/import') ? IMPORT_MAX_BYTES : ATTACHMENT_MAX_BYTES;
+}
+
+function exceptionMessage(body: unknown, fallback: string): string {
+  if (typeof body === 'string') return body;
+  if (body && typeof body === 'object') {
+    const message = (body as Record<string, unknown>).message;
+    if (typeof message === 'string') return message;
+    if (Array.isArray(message)) return message.join(';');
+  }
+  return fallback;
+}
+
+function multerCodeFromMessage(message: string): string | null {
+  const codes: Record<string, string> = {
+    'File too large': 'LIMIT_FILE_SIZE',
+    'Too many files': 'LIMIT_FILE_COUNT',
+    'Unexpected field': 'LIMIT_UNEXPECTED_FILE',
+  };
+  return codes[message] ?? null;
 }
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);

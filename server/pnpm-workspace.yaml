@@ -10,3 +10,19 @@ onlyBuiltDependencies:
   - '@prisma/engines'
   - esbuild
   - prisma
+overrides:
+  multer: 2.5.0
+  cross-spawn: 7.1.1
+  effect: 3.22.6
+  deepmerge-ts: 8.0.2
+  body-parser@1: 1.20.9
+  body-parser@2: 2.4.0
+  proxy-addr: 2.0.8
+  brace-expansion@1: 1.1.22
+  brace-expansion@2: 2.1.8
+  qs: 6.17.1
+  fast-uri: 3.1.9
+  hono: 4.13.23
+  '@hono/node-server': 2.1.11
+  file-type: 21.3.4
+  uuid: 11.1.1

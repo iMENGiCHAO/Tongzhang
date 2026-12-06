@@ -46,8 +46,8 @@ const entry = z
 export const toolArgSchemas: Record<ToolName, z.ZodTypeAny> = {
   list_periods: z.object({}).strict(),
   get_dashboard: z.object({}).strict(),
-  get_balance_sheet: z.object({ periodId }).strict(),
-  get_income_statement: z.object({ periodId }).strict(),
+  get_balance_sheet: z.object({ periodId: periodId.optional() }).strict(),
+  get_income_statement: z.object({ periodId: periodId.optional() }).strict(),
   get_cash_flow: z.object({ year, month }).strict(),
   query_subject_balances: z.object({ year, month, level: level.optional() }).strict(),
   query_vouchers: z.object({

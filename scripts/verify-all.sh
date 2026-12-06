@@ -10,25 +10,25 @@ DB_URL="postgresql://zhouchao@127.0.0.1:5432/${DB}?schema=public"
 
 step() { printf '\n\033[1m=== %s ===\033[0m\n' "$1"; }
 
-step "1/6 server 单测"
+step "1/7 server 单测"
 (cd "$ROOT/server" && pnpm test)
 
-step "2/6 server 构建"
+step "2/7 server 构建"
 (cd "$ROOT/server" && pnpm build)
 
-step "3/6 web 类型检查与测试"
+step "3/7 web 类型检查与测试"
 (cd "$ROOT/web" && pnpm typecheck)
 (cd "$ROOT/web" && pnpm typecheck:strict)
 (cd "$ROOT/web" && pnpm test)
 (cd "$ROOT/web" && pnpm build)
 
-step "4/6 干净库迁移部署 + 种子"
+step "4/7 干净库迁移部署 + 种子"
 psql -d postgres -c "drop database if exists ${DB}" >/dev/null
 psql -d postgres -c "create database ${DB}" >/dev/null
 (cd "$ROOT/server" && DATABASE_URL="$DB_URL" pnpm exec prisma migrate deploy)
 (cd "$ROOT/server" && DATABASE_URL="$DB_URL" DEMO_MODE=1 pnpm run db:seed)
 
-step "5/6 e2e 活体验证"
+step "5/7 e2e 活体验证"
 (cd "$ROOT/server" && DATABASE_URL="$DB_URL" DEMO_MODE=1 PORT="$PORT" node dist/main.js >/tmp/tz-verify-server.log 2>&1 &)
 for i in $(seq 1 40); do
   code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/v1/health" || true)
@@ -37,13 +37,17 @@ for i in $(seq 1 40); do
 done
 (cd "$ROOT/server" && BASE_URL="http://127.0.0.1:${PORT}/api/v1" node scripts/e2e.mjs)
 
-step "6/6 迁移漂移检查(prisma migrate diff 应为空)"
+step "6/7 迁移漂移检查(prisma migrate diff 应为空)"
 psql -d postgres -c "drop database if exists ${DB}_shadow" >/dev/null
 psql -d postgres -c "create database ${DB}_shadow" >/dev/null
 (cd "$ROOT/server" && DATABASE_URL="$DB_URL" pnpm exec prisma migrate diff \
   --from-schema-datasource prisma/schema.prisma \
   --to-url "postgresql://zhouchao@127.0.0.1:5432/${DB}_shadow?schema=public" \
   --exit-code)
+
+step "7/7 MCP 冒烟 + 参数守卫探针(A35)"
+(cd "$ROOT/server" && MCP_API_BASE="http://127.0.0.1:${PORT}/api/v1" node scripts/mcp-smoke.mjs)
+(cd "$ROOT/server" && MCP_API_BASE="http://127.0.0.1:${PORT}/api/v1" node scripts/mcp-a35-probe.mjs)
 
 psql -d postgres -c "drop database if exists ${DB}" >/dev/null
 psql -d postgres -c "drop database if exists ${DB}_shadow" >/dev/null

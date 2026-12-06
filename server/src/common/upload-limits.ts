@@ -6,6 +6,8 @@
  * 修法:在 Multer 层用 limits.fileSize + fileFilter 拦截,超大/非法请求根本不进内存。
  */
 
+import { BadRequestException } from '@nestjs/common'
+
 export const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
 export const IMPORT_MAX_BYTES = 5 * 1024 * 1024
 
@@ -30,7 +32,7 @@ export function isAllowedImportMime(mime: string): boolean {
 /** Multer fileFilter:附件类型白名单 */
 export function attachmentFileFilter(_req: unknown, file: { mimetype: string; originalname: string }, cb: (e: Error | null, ok: boolean) => void): void {
   if (!isAllowedAttachmentMime(file.mimetype)) {
-    cb(new Error('仅支持 jpg/png/pdf 附件'), false)
+    cb(new BadRequestException('仅支持 jpg/png/pdf 附件'), false)
     return
   }
   cb(null, true)
@@ -39,7 +41,7 @@ export function attachmentFileFilter(_req: unknown, file: { mimetype: string; or
 /** Multer fileFilter:Excel/CSV 导入文件 */
 export function importFileFilter(_req: unknown, file: { mimetype: string; originalname: string }, cb: (e: Error | null, ok: boolean) => void): void {
   if (!isAllowedImportMime(file.mimetype)) {
-    cb(new Error('仅支持 Excel/CSV 导入文件'), false)
+    cb(new BadRequestException('仅支持 Excel/CSV 导入文件'), false)
     return
   }
   cb(null, true)
