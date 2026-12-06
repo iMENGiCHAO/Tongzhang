@@ -238,7 +238,6 @@ export class LedgerController {
     @UploadedFile() file?: Express.Multer.File,
   ) {
     if (!file) throw new BadRequestException('未收到文件');
-    if (file.size > IMPORT_MAX_BYTES) throw new BadRequestException('导入文件不能超过 5MB');
     const ExcelJS = (await import('exceljs')).default;
     const wb = new ExcelJS.Workbook();
     try {
@@ -423,10 +422,6 @@ export class LedgerController {
     @UploadedFile() file?: Express.Multer.File,
   ) {
     if (!file) throw new BadRequestException('未收到文件');
-    // 兜底校验(Multer 层之外再确认一次,防绕过)
-    const allowed = ['image/jpeg', 'image/png', 'application/pdf'];
-    if (!allowed.includes(file.mimetype)) throw new BadRequestException('仅支持 jpg/png/pdf 附件');
-    if (file.size > ATTACHMENT_MAX_BYTES) throw new BadRequestException('附件不能超过10MB');
     const voucher = await this.prisma.voucher.findFirst({ where: { id, tenantId }, select: { id: true } });
     if (!voucher) throw new NotFoundException('凭证不存在');
     const attCount = await this.prisma.attachment.count({ where: { ownerType: 'voucher', ownerId: id } });
