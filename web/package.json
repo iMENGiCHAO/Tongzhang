@@ -10,7 +10,8 @@
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
     "typecheck:strict": "vue-tsc --noEmit -p tsconfig.strict.json",
     "test": "tsx --test \"src/utils/*.test.ts\"",
-    "contract:scan": "tsx scripts/check-contract.ts"
+    "contract:scan": "tsx scripts/check-contract.ts",
+    "ui:regression": "node scripts/ui-regression-check.cjs"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",

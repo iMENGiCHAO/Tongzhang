@@ -336,6 +336,8 @@ html.dark .el-textarea__inner { background: var(--fm-bg-elevated); }
   --el-table-header-text-color: var(--fm-text-2);
   --el-table-row-hover-bg-color: rgba(99,102,241,0.04);
   border-radius: var(--fm-radius-md);
+  /* A19: 宽表(应收应付等)必须在自己的容器里横向滚动,不能把整页撑宽 */
+  max-width: 100%;
   overflow: hidden;
   font-size: var(--fm-font-md);
   background: transparent;
@@ -688,6 +690,24 @@ html.dark .el-loading-mask { background-color: rgba(10,14,26,0.85) !important; }
   body { background: #fff; }
   .fm-page { padding: 0; }
   * { color: #000 !important; box-shadow: none !important; }
+  /* A11: 打印时不要带分页控件(/vouchers、/arap 等) */
+  .pager, .el-pagination { display: none !important; }
+  /* A11: 打印时宽表不要被横向裁切;固定列(sticky)在纸面上会错位/重复 */
+  .el-table { height: auto !important; overflow: visible !important; }
+  .el-table__inner-wrapper,
+  .el-table__body-wrapper,
+  .el-table__header-wrapper,
+  .el-table__footer-wrapper,
+  .el-table__scrollbar-wrapper { overflow: visible !important; }
+  .el-table .el-table__header-wrapper tr td.el-table-fixed-column--left,
+  .el-table .el-table__header-wrapper tr td.el-table-fixed-column--right,
+  .el-table .el-table__header-wrapper tr th.el-table-fixed-column--left,
+  .el-table .el-table__header-wrapper tr th.el-table-fixed-column--right,
+  .el-table .el-table__body-wrapper tr td.el-table-fixed-column--left,
+  .el-table .el-table__body-wrapper tr td.el-table-fixed-column--right,
+  .el-table .el-table__body-wrapper tr th.el-table-fixed-column--left,
+  .el-table .el-table__body-wrapper tr th.el-table-fixed-column--right { position: static !important; }
+  .el-table .cell { overflow: visible !important; white-space: normal !important; }
 }
 
 /* ==================== 移动端全局微调 ==================== */
