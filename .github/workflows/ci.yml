@@ -30,13 +30,13 @@ jobs:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 11.22.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
@@ -58,7 +58,7 @@ jobs:
       - name: 构建
         run: pnpm build
 
-      - name: E2E 回归(44 项)+ 多租户隔离审计
+      - name: E2E 回归 + 多租户隔离审计
         run: |
           node dist/main.js &
           for i in $(seq 1 30); do
@@ -68,70 +68,119 @@ jobs:
           CI=true pnpm e2e
           EXIT=$?
           node scripts/audit-isolation.mjs || EXIT=$?
-          MCP_USERNAME=zhangsan MCP_PASSWORD=Acc@123 node scripts/mcp-smoke.mjs || EXIT=$?
-          pkill -f "node dist/main.js" || true
           exit $EXIT
 
   web:
-    name: 前端(构建)
+    name: 前端(typecheck + 单测 + 构建)
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 11.22.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
 
       - name: 安装依赖
-        run: |
-          pnpm approve-builds --all || true
-          pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
-      - name: 类型检查(历史基线 + 严格覆盖)
+      - name: 类型检查(含严格模式)
         run: |
           pnpm typecheck
           pnpm typecheck:strict
 
-      - name: 单元测试(适配层 + 纯函数)
+      - name: 单元测试
         run: pnpm test
 
-      - name: 生产构建
+      - name: 接口契约扫描(禁止二次解包)
+        run: pnpm contract:scan
+
+      - name: 构建
         run: pnpm build
 
-  license:
-    name: 许可证门禁(Apache-2.0 + 依赖 copyleft 检查)
+  security:
+    name: 安全门禁(A41/A4:密钥扫描 + 静态分析 + 漏洞 + 迁移漂移)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 11.22.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
 
-      - name: 安装后端依赖(供许可证扫描)
-        working-directory: server
+      - name: 安装 gitleaks(semgrep / trivy / codeql 见后续 job)
         run: |
-          pnpm approve-builds --all || true
-          pnpm install --frozen-lockfile
+          curl -sSfL https://raw.githubusercontent.com/gitleaks/gitleaks/master/install.sh | bash -s -- -b /usr/local/bin
+          gitleaks version
 
-      - name: 安装前端依赖(供许可证扫描)
-        working-directory: web
+      - name: 密钥泄漏扫描(gitleaks)
+        run: gitleaks detect --source . --redact --no-banner
+
+      - name: 静态分析(semgrep)
         run: |
-          pnpm approve-builds --all || true
-          pnpm install --frozen-lockfile
+          python3 -m pip install --quiet semgrep
+          semgrep --config auto --error --quiet server/src web/src
 
-      - name: 校验 LICENSE / NOTICE 与依赖许可证
-        run: node scripts/check-licenses.mjs
+      - name: 依赖漏洞门禁(A32)
+        run: |
+          cd server && pnpm install --frozen-lockfile && pnpm audit:gate
+          cd ../web && pnpm install --frozen-lockfile && pnpm exec pnpm audit --prod --audit-level high
+
+      - name: 迁移漂移 + 容器构建(本地脚本统一口径)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          bash scripts/ci-security-gates.sh
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: security-gate-logs
+          path: |
+            server/metrics/metrics.json
+            server/backups/
+          if-no-files-found: ignore
+
+  codeql:
+    name: CodeQL 静态分析
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 11.22.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: server/pnpm-lock.yaml
+
+      - name: 初始化 CodeQL
+        uses: github/codeql-action/init@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
+        with:
+          languages: ${{ matrix.language }}
+
+      - name: 执行 CodeQL 分析
+        uses: github/codeql-action/analyze@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3

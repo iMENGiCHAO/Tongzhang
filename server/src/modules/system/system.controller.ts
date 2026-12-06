@@ -4,7 +4,8 @@ import { IsArray, IsBoolean, IsInt, IsOptional, IsString, MinLength } from 'clas
 import { readFileSync } from 'fs';
 import { CurrentUser, OpLog, Perm, Public, SessionUser, CurrentTid } from '../../common/decorators';
 import { PrismaService } from '../../prisma.service';
-import { metrics } from '../../common/metrics';
+import { publicHealthPayload, detailHealthPayload } from './health-payload';
+import { renderPrometheus, snapshotMetrics } from '../../common/metrics';
 import { SystemService } from './system.service';
 import { ResponseSentError } from '../../common/excel';
 
@@ -169,41 +170,36 @@ export class SystemController {
     return this.svc.listMyTenants(user.uid, user.isSuper);
   }
 
-  /** 健康检查:ping 关键端点(无需登录,用于系统状态探测) */
+  /** 健康检查(A33:公开端点最小化 —— 只返回状态与时间戳,不泄露 pid/node/内存/请求量) */
   @Public()
   @Get('health')
   async health() {
+    const dbOk = await this.pingDb()
+    return publicHealthPayload({ dbOk })
+  }
+
+  /** 健康详情(A33:运行细节与指标需要权限,不再从公开端点泄露) */
+  @Perm('system:log')
+  @Get('health/detail')
+  async healthDetail() {
     const t0 = Date.now()
-    // 探活:尝试一次数据库查询
-    let dbOk = false
-    let dbMs = 0
+    const dbOk = await this.pingDb()
+    return detailHealthPayload({ dbOk, dbMs: Date.now() - t0 })
+  }
+
+  /** 指标输出(A38:Prometheus 文本,供采集上报与外部告警) */
+  @Perm('system:log')
+  @Get('metrics')
+  metricsText(): string {
+    return renderPrometheus(snapshotMetrics())
+  }
+
+  private async pingDb(): Promise<boolean> {
     try {
-      const t1 = Date.now()
-      // 用任意轻量查询探活
       await this.prisma.tenant.count({ where: { status: 1 } })
-      dbMs = Date.now() - t1
-      dbOk = true
-    } catch (e) {
-      dbOk = false
-    }
-    return {
-      status: dbOk ? 'ok' : 'degraded',
-      ts: new Date().toISOString(),
-      uptimeSec: Math.round(process.uptime()),
-      db: { ok: dbOk, ms: dbMs },
-      runtime: {
-        pid: process.pid,
-        node: process.version,
-        memMB: Math.round(process.memoryUsage().rss / 1024 / 1024),
-        heapMB: Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
-      },
-      metrics: {
-        requestsTotal: metrics.requestsTotal,
-        requestsSlow: metrics.requestsSlow,
-        inFlight: metrics.inFlight,
-      },
-      totalMs: Date.now() - t0,
-      version: '1.0.0',
+      return true
+    } catch {
+      return false
     }
   }
 

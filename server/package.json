@@ -13,6 +13,7 @@
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
     "admin:create": "tsx scripts/admin-create.ts",
+    "audit:gate": "tsx scripts/audit-gate.ts",
     "db:reset": "prisma db push --force-reset --skip-generate && tsx prisma/seed.ts",
     "test": "find src -name '*.test.ts' -print0 | xargs -0 tsx --test",
     "e2e": "node scripts/e2e.mjs",
