@@ -62,8 +62,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
     // A10:Multer 层错误(超大文件/非法类型)保留 HTTP 状态并覆盖为中文提示
     const multerCode = (exception as { code?: string })?.code;
     if (typeof multerCode === 'string' && multerCode.startsWith('LIMIT_')) {
-      status = HttpStatus.BAD_REQUEST;
-      payload = { code: 40000, message: multerLimitMessage(multerCode, uploadMaxBytes(req)), data: null };
+      status = multerCode === 'LIMIT_FILE_SIZE' ? HttpStatus.PAYLOAD_TOO_LARGE : HttpStatus.BAD_REQUEST;
+      payload = { code: status * 100, message: multerLimitMessage(multerCode, uploadMaxBytes(req)), data: null };
     } else if (exception instanceof HttpException) {
       status = exception.getStatus();
       const body = exception.getResponse();
@@ -114,7 +114,12 @@ function multerCodeFromMessage(message: string): string | null {
   const codes: Record<string, string> = {
     'File too large': 'LIMIT_FILE_SIZE',
     'Too many files': 'LIMIT_FILE_COUNT',
+    'Too many parts': 'LIMIT_PART_COUNT',
+    'Field name too long': 'LIMIT_FIELD_KEY',
+    'Field value too long': 'LIMIT_FIELD_VALUE',
+    'Too many fields': 'LIMIT_FIELD_COUNT',
     'Unexpected field': 'LIMIT_UNEXPECTED_FILE',
+    'Field name missing': 'MISSING_FIELD_NAME',
   };
   return codes[message] ?? null;
 }

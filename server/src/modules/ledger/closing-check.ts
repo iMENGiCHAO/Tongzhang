@@ -27,7 +27,13 @@ export function depreciationCheck(recordedAssets: Array<{ assetId: number }>, ca
   const recordedAssetIds = new Set(recordedAssets.map((record) => record.assetId))
   const pendingCandidates = candidates.filter((c) => c.totalDep - c.accumulated > 0.004)
   const pending = pendingCandidates.filter((candidate) => !recordedAssetIds.has(candidate.assetId)).length
-  if (pending === 0) return { pass: true, detail: '本期无应提折旧资产', pending: 0 }
+  if (pending === 0) {
+    return {
+      pass: true,
+      detail: pendingCandidates.length > 0 ? `本期已计提折旧(${pendingCandidates.length} 项)` : '本期无应提折旧资产',
+      pending: 0,
+    }
+  }
   return { pass: false, detail: `本期还有 ${pending} 项资产未计提折旧`, pending }
 }
 

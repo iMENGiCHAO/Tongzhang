@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { HttpException, HttpStatus, PayloadTooLargeException } from '@nestjs/common'
+import { BadRequestException, HttpException, HttpStatus, PayloadTooLargeException } from '@nestjs/common'
 import { AllExceptionsFilter } from './interceptors'
 
 function catchException(exception: unknown, url = '/vouchers/42/attachments') {
@@ -46,4 +46,17 @@ test('M12:导入超限的 HttpException 返回 413 和 5MB 中文文案', () => 
   const result = catchException(new PayloadTooLargeException('File too large'), '/vouchers/import')
   assert.equal(result.status, 413)
   assert.match(result.payload.message, /5MB/)
+})
+
+test('M12:其他 Multer 限制的 BadRequestException 返回 400 中文文案', () => {
+  const result = catchException(new BadRequestException('Too many fields'))
+  assert.equal(result.status, 400)
+  assert.equal(result.payload.message, '文件上传被拒绝')
+})
+
+test('M12:原始 Multer LIMIT_FILE_SIZE 错误返回 413 中文文案', () => {
+  const error = Object.assign(new Error('File too large'), { code: 'LIMIT_FILE_SIZE' })
+  const result = catchException(error)
+  assert.equal(result.status, 413)
+  assert.match(result.payload.message, /10MB/)
 })
