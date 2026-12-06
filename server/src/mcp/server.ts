@@ -17,12 +17,23 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { validateToolArgs, TOOL_NAMES, toolArgSchemas } from './guards';
+import { summarizeArgs } from './audit';
+import { McpQuota } from './quota';
+import { PrismaClient } from '@prisma/client';
 
 const API_BASE = process.env.MCP_API_BASE || 'http://127.0.0.1:3100/api/v1';
 const MCP_USERNAME = process.env.MCP_USERNAME || '';
 const MCP_PASSWORD = process.env.MCP_PASSWORD || '';
 
 let token: string | null = null;
+/** A35:调用审计用的数据库连接(无 DATABASE_URL 时自动降级为不审计) */
+const auditPrisma = process.env.DATABASE_URL ? new PrismaClient() : null;
+/** A35:调用方标识(登录用户名),用于配额与审计 */
+let callerId = MCP_USERNAME || 'unknown';
+/** A35:调用配额(默认每分钟 60 次,可用 MCP_QUOTA_PER_MINUTE 调整) */
+const quota = new McpQuota();
+
 
 async function login(): Promise<string> {
   if (!MCP_USERNAME || !MCP_PASSWORD) {
@@ -37,6 +48,7 @@ async function login(): Promise<string> {
   if (body?.code !== 0 || !body?.data?.accessToken) {
     throw new Error(`MCP 登录失败(${res.status}): ${body?.message || '账号或密码错误'}`);
   }
+  callerId = String(body?.data?.user?.username || MCP_USERNAME || 'unknown');
   return body.data.accessToken as string;
 }
 
@@ -71,12 +83,93 @@ function reply(summary: string, data?: unknown): { content: Array<{ type: 'text'
 const money = z.number().describe('金额,单位元,保留两位小数');
 const subjectCode = z.string().describe('末级科目编码,如 100201(工商银行基本户)、560204(管理费用-工资)');
 
+/**
+ * A35:统一包装工具调用 —— 参数校验 → 配额限速 → 执行 → 写调用审计。
+ * 审计只记录「谁、用什么工具、看了/写了什么、结果如何、耗时多久」,参数已脱敏。
+ */
+async function runTool(name: string, args: any, handler: (a: any) => Promise<any>): Promise<any> {
+  const check = validateToolArgs(name, args);
+  if (!check.ok) {
+    const reason = `参数不合法:${check.reason ?? '未知原因'}`;
+    await recordAudit(name, args, 'rejected', 0, reason);
+    throw new Error(reason);
+  }
+  const quotaDecision = quota.check(callerId);
+  if (!quotaDecision.allowed) {
+    const reason = `调用过于频繁,已达每分钟 ${quotaDecision.retryAfterSec} 秒内的上限,请稍后重试`;
+    await recordAudit(name, args, 'quota', 0, reason);
+    throw new Error(reason);
+  }
+  const started = Date.now();
+  try {
+    const result = await handler(args);
+    await recordAudit(name, args, 'ok', Date.now() - started);
+    return result;
+  } catch (e: any) {
+    await recordAudit(name, args, 'error', Date.now() - started, String(e?.message ?? e).slice(0, 300));
+    throw e;
+  }
+}
+
+/** A35:写调用审计(失败不阻断工具调用) */
+async function recordAudit(name: string, args: any, result: string, costMs: number, error?: string): Promise<void> {
+  if (!auditPrisma) return;
+  try {
+    const detail = {
+      ...summarizeArgs(name, args),
+      result,
+      costMs,
+      traceId: Math.random().toString(36).slice(2, 10),
+      ...(error ? { error: error.slice(0, 300) } : {}),
+    };
+    await auditPrisma.operationLog.create({
+      data: {
+        userId: null,
+        username: callerId,
+        tenantId: tenantIdFromToken(),
+        action: `MCP:${name}`,
+        method: 'MCP',
+        path: `/mcp/tools/${name}`,
+        targetId: null,
+        detail: JSON.stringify(detail),
+        ip: null,
+      },
+    });
+  } catch {
+    // 审计失败不阻断业务调用
+  }
+}
+
+/** 从 JWT 里取账套 id(取不到则留空) */
+function tenantIdFromToken(): number | null {
+  if (!token) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+    return typeof payload.tid === 'number' ? payload.tid : null;
+  } catch {
+    return null;
+  }
+}
+
 async function buildServer(): Promise<McpServer> {
   const server = new McpServer({ name: 'tongzhang', version: '1.0.0' });
 
+  /** A35:工具注册入口 —— 统一套上 strict 参数校验、调用配额与调用审计 */
+  const tool = (name: string, description: string, shape: Record<string, z.ZodTypeAny>, handler: (args: any) => Promise<any>) => {
+    // 严格边界由 runTool → validateToolArgs 统一把关(含未知参数拒绝);
+    // 这里保留带 describe 的原始 schema 供模型理解参数含义。
+    // SDK 的 raw shape 会把未知字段静默剥离(strict 需在 SDK 之外做),
+    // 因此这里取 extra.request.params.arguments 里的原始入参交给 runTool 严格校验。
+    server.tool(name, description, shape as any, async (args: any, extra: any) => {
+      const raw = extra?.request?.params?.arguments ?? args;
+      return runTool(name, raw ?? {}, handler);
+    });
+  };
+
+
   // ---------- 查询类 ----------
 
-  server.tool(
+  tool(
     'list_periods',
     '查询账套的会计期间列表(年份、月份、已结账/进行中状态)',
     {},
@@ -88,7 +181,7 @@ async function buildServer(): Promise<McpServer> {
     },
   );
 
-  server.tool(
+  tool(
     'get_dashboard',
     '获取经营看板:资金头寸、本月收入/利润、应收逾期、12 个月收支趋势、TOP 费用与待办',
     {},
@@ -98,7 +191,7 @@ async function buildServer(): Promise<McpServer> {
     },
   );
 
-  server.tool(
+  tool(
     'get_balance_sheet',
     '获取资产负债表(资产=负债+权益,含平衡校验)。periodId 不传则取最近已开启期间',
     { periodId: z.number().optional().describe('会计期间 id(可先用 list_periods 查询)') },
@@ -114,7 +207,7 @@ async function buildServer(): Promise<McpServer> {
     },
   );
 
-  server.tool(
+  tool(
     'get_income_statement',
     '获取利润表(本期金额与本年累计,口径已剔除结转损益凭证)',
     { periodId: z.number().optional().describe('会计期间 id') },
@@ -126,7 +219,7 @@ async function buildServer(): Promise<McpServer> {
     },
   );
 
-  server.tool(
+  tool(
     'get_cash_flow',
     '获取现金流量表(经营/投资/筹资三大活动,含期末期初现金勾稽)',
     {
@@ -142,7 +235,7 @@ async function buildServer(): Promise<McpServer> {
     },
   );
 
-  server.tool(
+  tool(
     'query_subject_balances',
     '查询科目余额表(期初/本期发生/期末,可按层级折叠)。用于「XX科目余额多少」类问题',
     {
@@ -160,7 +253,7 @@ async function buildServer(): Promise<McpServer> {
     },
   );
 
-  server.tool(
+  tool(
     'query_vouchers',
     '查询凭证列表(分页,按日期/状态过滤)。status: 0草稿 1待审核 2已记账,不传返回全部',
     {
@@ -182,7 +275,7 @@ async function buildServer(): Promise<McpServer> {
     },
   );
 
-  server.tool(
+  tool(
     'query_arap_aging',
     '查询应收账款账龄分析(0-30/31-60/61-90/90天以上)与逾期情况',
     {},
@@ -192,7 +285,7 @@ async function buildServer(): Promise<McpServer> {
     },
   );
 
-  server.tool(
+  tool(
     'query_expense_claims',
     '查询费用报销单(按状态过滤)。status: 0草稿 1部门审批 2总经理审批 3财务复核 4待付款 5已付款 6已驳回',
     { status: z.number().optional().describe('报销单状态') },
@@ -207,7 +300,7 @@ async function buildServer(): Promise<McpServer> {
 
   // ---------- 写入类(记账) ----------
 
-  server.tool(
+  tool(
     'create_voucher',
     '录入记账凭证(草稿)。借贷必须平衡且至少两行;科目须为末级;期间已结账会被拒绝。需要部门辅助核算的科目按名称匹配:填 departmentName(如「综合部」);往来单位辅助核算暂不支持(请避开 1121/1122/2202 等)。保存后为草稿,需人工提交审核(制审分离)',
     {
@@ -223,7 +316,7 @@ async function buildServer(): Promise<McpServer> {
         }),
       ).min(2).describe('分录行,至少两行,借贷合计必须相等'),
     },
-    async ({ date, memo, entries }) => {
+    async ({ date, memo, entries }: { date: string; memo?: string; entries: any[] }) => {
       // 科目编码 → id(缓存科目树)
       const tree = await api('GET', '/subjects/tree');
       const flat: Array<{ id: number; code: string; name: string; isLeaf: boolean }> = [];
