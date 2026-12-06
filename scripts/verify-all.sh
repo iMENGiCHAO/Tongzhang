@@ -47,6 +47,6 @@ psql -d postgres -c "create database ${DB}_shadow" >/dev/null
 
 psql -d postgres -c "drop database if exists ${DB}" >/dev/null
 psql -d postgres -c "drop database if exists ${DB}_shadow" >/dev/null
-pkill -f "PORT=${PORT}" 2>/dev/null || true
+if [ -f /tmp/tz-verify-server.pid ]; then kill "$(cat /tmp/tz-verify-server.pid)" 2>/dev/null || true; rm -f /tmp/tz-verify-server.pid; fi
 
 printf '\n\033[1;32m全部验证通过\033[0m\n'
