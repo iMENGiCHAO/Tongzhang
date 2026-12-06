@@ -1,0 +1,15 @@
+[Unit]
+Description=每天凌晨 3:00 执行 Tongzhang 数据库备份(A37)
+Documentation=file:///opt/tongzhang/docs/DEPLOY.md
+
+[Timer]
+# 等价于 cron `0 3 * * *`(由 cronToSystemdOnCalendar 生成,星期字段必须保留)
+OnCalendar=*-*-* 03:00:00
+# 机器关机错过时,开机后补跑一次
+Persistent=true
+# 随机延迟最多 5 分钟,避免与其它定时任务同时打满 IO
+RandomizedDelaySec=300
+Unit=tongzhang-backup.service
+
+[Install]
+WantedBy=timers.target
