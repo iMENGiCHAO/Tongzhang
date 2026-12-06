@@ -1,0 +1,228 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { AuthService } from './auth.service';
+import { AuthController } from './auth.controller';
+import { TokenBlacklist } from '../../common/token-blacklist';
+
+type StoredSession = {
+  id: number;
+  userId: number;
+  jti: string;
+  familyId: string;
+  expAt: Date;
+  revokedAt: Date | null;
+};
+
+/**
+ * S3 回归夹具:模拟数据库条件更新的原子语义。
+ * 两次 refresh 必须先同时读到未吊销的旧 session,随后只有一次 updateMany 能命中。
+ */
+function makeConcurrentRefreshHarness() {
+  const sessions: StoredSession[] = [
+    {
+      id: 1,
+      userId: 7,
+      jti: 'old-refresh-jti',
+      familyId: 'family-1',
+      expAt: new Date(Date.now() + 60_000),
+      revokedAt: null,
+    },
+  ];
+  const creates: StoredSession[] = [];
+  let sessionReads = 0;
+  let releaseReads!: () => void;
+  const bothReadersArrived = new Promise<void>((resolve) => {
+    releaseReads = resolve;
+  });
+
+  const prisma = {
+    user: {
+      findUnique: async ({ select }: any) => (select ? { status: 1 } : null),
+      findUniqueOrThrow: async () => ({
+        id: 7,
+        username: 'alice',
+        realName: 'Alice',
+        isSuper: false,
+        userRoles: [],
+        userTenants: [],
+      }),
+    },
+    tenant: {
+      findMany: async () => [],
+    },
+    refreshSession: {
+      findUnique: async ({ where }: any) => {
+        const session = sessions.find((item) => item.jti === where.jti);
+        if (session?.jti === 'old-refresh-jti') {
+          sessionReads += 1;
+          if (sessionReads === 2) releaseReads();
+          await bothReadersArrived;
+        }
+        return session ? { ...session } : null;
+      },
+      findMany: async ({ where }: any) =>
+        sessions
+          .filter(
+            (item) =>
+              item.familyId === where.familyId &&
+              (where.revokedAt === null ? item.revokedAt === null : true),
+          )
+          .map((item) => ({ ...item })),
+      update: async ({ where, data }: any) => {
+        const session = sessions.find((item) => item.id === where.id);
+        if (session) session.revokedAt = data.revokedAt;
+        return session ? { ...session } : null;
+      },
+      updateMany: async ({ where, data }: any) => {
+        const session = sessions.find((item) => item.id === where.id);
+        if (!session) return { count: 0 };
+        if (where.revokedAt === null && session.revokedAt !== null) return { count: 0 };
+        session.revokedAt = data.revokedAt;
+        return { count: 1 };
+      },
+      create: async ({ data }: any) => {
+        const session: StoredSession = {
+          id: sessions.length + 1,
+          userId: data.userId,
+          jti: data.jti,
+          familyId: data.familyId,
+          expAt: data.expAt,
+          revokedAt: null,
+        };
+        sessions.push(session);
+        creates.push({ ...session });
+        return { ...session };
+      },
+    },
+  };
+
+  const jwt = {
+    verifyAsync: async () => ({ uid: 7, tid: 3, jti: 'old-refresh-jti' }),
+    sign: async (payload: any) => JSON.stringify(payload),
+  };
+
+  return {
+    service: new AuthService(prisma as any, jwt as any),
+    sessions,
+    creates,
+  };
+}
+
+test('S3:同一 refresh token 并发刷新两次,只有一个后继成功', async () => {
+  const { service, creates } = makeConcurrentRefreshHarness();
+
+  const results = await Promise.allSettled([
+    service.refresh('old-refresh-token'),
+    service.refresh('old-refresh-token'),
+  ]);
+
+  const fulfilled = results.filter((result) => result.status === 'fulfilled');
+  const rejected = results.filter((result) => result.status === 'rejected');
+  assert.equal(fulfilled.length, 1, '并发刷新只能成功一个请求');
+  assert.equal(rejected.length, 1, '另一个并发请求必须失败');
+  assert.equal(creates.length, 1, '同一旧 refresh token 只能创建一个后继 session');
+});
+
+type LogoutSession = StoredSession & { userId: number };
+
+function makeLogoutHarness(sessionUserId = 7) {
+  const sessions: LogoutSession[] = [
+    {
+      id: 11,
+      userId: sessionUserId,
+      jti: 'refresh-jti',
+      familyId: 'family-1',
+      expAt: new Date(Date.now() + 60_000),
+      revokedAt: null,
+    },
+  ];
+  const familyUpdates: any[] = [];
+  const prisma = {
+    refreshSession: {
+      findUnique: async ({ where }: any) => {
+        const session = sessions.find((item) => item.jti === where.jti);
+        return session ? { ...session } : null;
+      },
+      findMany: async ({ where }: any) =>
+        sessions
+          .filter(
+            (item) =>
+              item.familyId === where.familyId &&
+              (where.userId === undefined || item.userId === where.userId) &&
+              (where.revokedAt === null ? item.revokedAt === null : true),
+          )
+          .map((item) => ({ ...item })),
+      updateMany: async ({ where, data }: any) => {
+        familyUpdates.push({ where, data });
+        let count = 0;
+        for (const session of sessions) {
+          if (
+            session.familyId === where.familyId &&
+            (where.userId === undefined || session.userId === where.userId) &&
+            (where.revokedAt === null ? session.revokedAt === null : true)
+          ) {
+            session.revokedAt = data.revokedAt;
+            count += 1;
+          }
+        }
+        return { count };
+      },
+    },
+  };
+  const nowSec = Math.floor(Date.now() / 1000);
+  const jwt = {
+    verifyAsync: async (token: string) =>
+      token === 'access-token'
+        ? { uid: 7, jti: 'access-jti', exp: nowSec + 900 }
+        : { uid: 7, jti: 'refresh-jti', exp: nowSec + 3600 },
+  };
+  return {
+    service: new AuthService(prisma as any, jwt as any),
+    sessions,
+    familyUpdates,
+  };
+}
+
+test('M8:logout 后当前已校验 access token 立即失效', async () => {
+  const { service, familyUpdates } = makeLogoutHarness();
+
+  await (service as any).logout(7, 'access-token', 'refresh-token');
+
+  assert.equal(TokenBlacklist.isRevoked('access-jti'), true, '当前 access token 必须进入黑名单');
+  assert.equal(familyUpdates.length, 1, '当前用户自己的 refresh family 应被吊销');
+});
+
+test('M8:logout 不能吊销其他用户的 refresh family', async () => {
+  const { service, sessions, familyUpdates } = makeLogoutHarness(99);
+
+  await assert.rejects(
+    () => (service as any).logout(7, 'access-token', 'refresh-token'),
+    /刷新令牌不属于当前用户/,
+  );
+
+  assert.equal(sessions[0].revokedAt, null, '他人 family 不得被吊销');
+  assert.equal(familyUpdates.length, 0, '不得对他人 family 执行更新');
+});
+
+test('M8:控制器只把请求头 access token 和 refresh token 交给服务端', async () => {
+  let captured: any;
+  const controller = new AuthController({
+    logout: async (...args: any[]) => {
+      captured = args;
+      return { ok: true };
+    },
+  } as any);
+  const req: any = {
+    headers: { authorization: 'Bearer signed-access-token' },
+    socket: { remoteAddress: '127.0.0.1' },
+  };
+
+  await (controller as any).logout(
+    { uid: 7 },
+    req,
+    { refreshToken: 'signed-refresh-token', jti: 'forged-jti', accessExp: 0 },
+  );
+
+  assert.equal(captured[1], 'signed-access-token', '服务端必须读取请求头中的 access token');
+  assert.equal(captured[2], 'signed-refresh-token', '服务端必须校验 refresh token');
+});

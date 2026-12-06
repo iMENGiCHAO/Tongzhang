@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { authLogout } from '@/api/modules'
+import client from '@/api/client'
 
 export interface AuthUser {
   id: number
@@ -74,29 +74,13 @@ export const useAuthStore = defineStore('auth', {
       localStorage.setItem('fm_tenants', JSON.stringify(payload.tenants || []))
       if (payload.currentTenantId != null) localStorage.setItem('fm_tenant_id', String(payload.currentTenantId))
     },
-
     async logout() {
-      // 调后端 revoke(jti 加入黑名单) — 即使 token 被截也无法再使用
+      // 静默刷新只更新 localStorage,故这里必须读取存储中的当前令牌。
       try {
-        const token = this.token
+        const token = localStorage.getItem('fm_token') || this.token
+        const rt = localStorage.getItem('fm_refresh') || this.refreshToken
         if (token) {
-          const payload = JSON.parse(atob(token.split('.')[1] || 'eyJ9'))
-          const rt = this.refreshToken || localStorage.getItem('fm_refresh') || ''
-          let refreshJti = ''
-          let refreshExp = 0
-          if (rt) {
-            try {
-              const rp = JSON.parse(atob(rt.split('.')[1] || 'eyJ9'))
-              refreshJti = rp.jti || ''
-              refreshExp = rp.exp || 0
-            } catch { /* 坏 token 忽略 */ }
-          }
-          await authLogout({
-            jti: payload.jti,
-            accessExp: payload.exp || 0,
-            refreshJti,
-            refreshExp,
-          })
+          await client.post('/auth/logout', { refreshToken: rt || undefined })
         }
       } catch {
         /* 忽略,本地仍要清 */
@@ -111,6 +95,6 @@ export const useAuthStore = defineStore('auth', {
       localStorage.removeItem('fm_user')
       localStorage.removeItem('fm_tenants')
       localStorage.removeItem('fm_tenant_id')
-    },
+    }
   },
 })
