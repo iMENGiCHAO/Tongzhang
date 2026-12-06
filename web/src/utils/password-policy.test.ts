@@ -26,3 +26,13 @@ test('A31:M3 前端密码策略与服务端一致', async () => {
     assert.equal(policy.validatePassword(password).ok, false, `${password} 必须被拒绝`)
   }
 })
+
+test('A31:M3 前端策略与服务端同步拦截 8/6/9 数字替身', async () => {
+  const policy: any = await import('./password-policy').catch(() => null)
+  for (const password of ['8aseball!2026', '6aseball!2026', 'dra9on!2026', 'dra6on!2026', 'p8ssw0rd!2026']) {
+    assert.equal(policy.validatePassword(password).ok, false, `${password} 必须被拒绝`)
+  }
+  for (const password of ['Xk9#mQ2vLp7!', 'Tz-Finance#2026', 'Ledger2026!Books']) {
+    assert.equal(policy.validatePassword(password).ok, true, `${password} 必须被放行`)
+  }
+})
