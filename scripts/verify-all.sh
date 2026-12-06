@@ -7,6 +7,7 @@ ROOT="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 PORT="${VERIFY_PORT:-3120}"
 DB="${VERIFY_DB:-tongzhang_test_verify}"
 DB_URL="postgresql://zhouchao@127.0.0.1:5432/${DB}?schema=public"
+SHADOW_URL="postgresql://zhouchao@127.0.0.1:5432/${DB}_shadow?schema=public"
 
 step() { printf '\n\033[1m=== %s ===\033[0m\n' "$1"; }
 
@@ -55,9 +56,12 @@ done
 step "6/7 迁移漂移检查(prisma migrate diff 应为空)"
 psql -d postgres -c "drop database if exists ${DB}_shadow" >/dev/null
 psql -d postgres -c "create database ${DB}_shadow" >/dev/null
-(cd "$ROOT/server" && DATABASE_URL="$DB_URL" pnpm exec prisma migrate diff \
-  --from-schema-datasource prisma/schema.prisma \
-  --to-url "postgresql://zhouchao@127.0.0.1:5432/${DB}_shadow?schema=public" \
+# shadow 库先按迁移历史部署,再与 schema.prisma 比对:
+# (旧写法拿「已迁移的主库」对比「空库」,必然报 Removed tables,会把漂移检查变成永假)
+(cd "$ROOT/server" && DATABASE_URL="$SHADOW_URL" pnpm exec prisma migrate deploy)
+(cd "$ROOT/server" && pnpm exec prisma migrate diff \
+  --from-url "$SHADOW_URL" \
+  --to-schema-datamodel prisma/schema.prisma \
   --exit-code)
 
 step "7/7 MCP 冒烟 + 参数守卫探针(A35)"
