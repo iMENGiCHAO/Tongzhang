@@ -177,24 +177,44 @@ export class AuthService {
   }
 
   /**
-   * 退出登录:access + refresh 的 jti 进黑名单;并把该 refresh 所属令牌族全部吊销
-   * (rotation 之后仍有效的同族 refresh 一并作废,防止登出后残留会话续命)
+   * 退出登录:从请求中的 access token 提取 jti/exp 并加入黑名单;
+   * 从 refresh token 推导 session,校验归属后吊销该用户自己的令牌族。
    */
-  async logout(userId: number, jti: string, refreshJti: string, accessExp: number, refreshExp: number): Promise<void> {
-    if (!jti) throw new BadRequestException('无效的令牌');
-    TokenBlacklist.revokePair(jti, refreshJti || jti, accessExp * 1000, refreshExp * 1000);
-    if (refreshJti) {
-      try {
-        const s = await this.prisma.refreshSession.findUnique({ where: { jti: refreshJti } });
-        if (s) {
-          await this.prisma.refreshSession.updateMany({
-            where: { familyId: s.familyId, revokedAt: null },
-            data: { revokedAt: new Date() },
-          });
-        }
-      } catch {
-        // 会话记录缺失(旧版令牌)不阻断登出——jti 已进黑名单
-      }
+  async logout(userId: number, accessToken: string, refreshToken?: string): Promise<void> {
+    let accessPayload: any;
+    try {
+      accessPayload = await this.jwt.verifyAsync(accessToken);
+    } catch {
+      throw new UnauthorizedException('无效的访问令牌');
     }
+    if (Number(accessPayload?.uid) !== userId || !accessPayload?.jti || typeof accessPayload.exp !== 'number') {
+      throw new UnauthorizedException('无效的访问令牌');
+    }
+    TokenBlacklist.add(accessPayload.jti, accessPayload.exp * 1000);
+
+    if (!refreshToken) return;
+
+    let refreshPayload: any;
+    try {
+      refreshPayload = await this.jwt.verifyAsync(refreshToken);
+    } catch {
+      throw new UnauthorizedException('无效的刷新令牌');
+    }
+    if (Number(refreshPayload?.uid) !== userId || !refreshPayload?.jti) {
+      throw new UnauthorizedException('刷新令牌不属于当前用户');
+    }
+    if (typeof refreshPayload.exp === 'number') {
+      TokenBlacklist.add(refreshPayload.jti, refreshPayload.exp * 1000);
+    }
+
+    const session = await this.prisma.refreshSession.findUnique({ where: { jti: refreshPayload.jti } });
+    if (!session) return;
+    if (session.userId !== userId) {
+      throw new UnauthorizedException('刷新令牌不属于当前用户');
+    }
+    await this.prisma.refreshSession.updateMany({
+      where: { familyId: session.familyId, userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
   }
 }

@@ -18,6 +18,12 @@ export class RefreshDto {
   refreshToken!: string;
 }
 
+export class LogoutDto {
+  @IsOptional()
+  @IsString()
+  refreshToken?: string;
+}
+
 export class SwitchTenantDto {
   @IsInt()
   tenantId!: number;
@@ -30,6 +36,7 @@ export class ChangePasswordDto {
   @IsString()
   @MinLength(PASSWORD_MIN_LENGTH)
   newPassword!: string;
+
 }
 
 @Controller('auth')
@@ -75,10 +82,17 @@ export class AuthController {
   @OpLog('退出登录')
   logout(
     @CurrentUser() user: SessionUser,
-    @Body() dto: { jti: string; refreshJti?: string; accessExp?: number; refreshExp?: number },
+    @Req() req: Request,
+    @Body() dto: LogoutDto,
   ) {
-    return this.auth.logout(user.uid, dto.jti, dto.refreshJti || '', dto.accessExp || 0, dto.refreshExp || 0);
+    return this.auth.logout(user.uid, bearerToken(req), dto.refreshToken);
   }
+}
+
+/** 取请求头中的 Bearer access token(只由服务端校验,jti/exp 不接受客户端自报) */
+function bearerToken(req: Request): string {
+  const authorization = req.headers.authorization || '';
+  return authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
 }
 
 /** A29:取客户端真实 IP(反代场景优先 x-forwarded-for 首段) */
