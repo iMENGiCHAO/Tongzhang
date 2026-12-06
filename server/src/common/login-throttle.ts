@@ -2,6 +2,7 @@
  * 登录限流(A29):
  *  - 计数键从「仅用户名」改为「IP + 用户名」,同一 IP 换用户名暴力尝试也会累计;
  *  - 增加 IP 级总量上限,防同 IP 字典枚举;
+ *  - IP/用户计数均按固定窗口衰减,锁到期清桶;
  *  - 失败文案统一为「用户名或密码错误」,不泄露剩余尝试次数(可被用于枚举有效用户名)。
  *
  * 仍是进程内实现(单机部署;多实例需共享存储,如 Redis——接口已按可替换设计)。
@@ -12,8 +13,13 @@ export const LOGIN_IP_LOCK_MESSAGE = '请求过于频繁,请稍后再试'
 
 const USER_FAIL_LOCK = 5
 const USER_LOCK_MS = 30 * 60 * 1000
+const USER_WINDOW_MS = 30 * 60 * 1000
 
-interface Rec { count: number; lockedUntil: number }
+interface Rec {
+  count: number
+  lockedUntil: number
+  windowStart: number
+}
 
 export class LoginThrottle {
   static attempts = new Map<string, Rec>()
@@ -33,37 +39,44 @@ export class LoginThrottle {
     if (ipRec?.lockedUntil && ipRec.lockedUntil > now) {
       return Math.ceil((ipRec.lockedUntil - now) / 1000)
     }
+    if (ipRec?.lockedUntil) {
+      this.ipFailures.delete(ip)
+    }
     const rec = this.attempts.get(this.key(ip, username))
     if (rec?.lockedUntil && rec.lockedUntil > now) {
       return Math.ceil((rec.lockedUntil - now) / 1000)
+    }
+    if (rec?.lockedUntil) {
+      this.attempts.delete(this.key(ip, username))
     }
     return null
   }
 
   static recordFailure(ip: string, username: string, now = Date.now()): void {
-    // 用户级:5 次失败锁 30 分钟
+    // 用户级:固定窗口内 5 次失败锁 30 分钟
     const k = this.key(ip, username)
-    const rec = this.attempts.get(k) || { count: 0, lockedUntil: 0 }
-    rec.count += 1
+    const existing = this.attempts.get(k)
+    const rec: Rec =
+      !existing || now - existing.windowStart >= USER_WINDOW_MS
+        ? { count: 1, lockedUntil: 0, windowStart: now }
+        : { ...existing, count: existing.count + 1 }
     if (rec.count >= USER_FAIL_LOCK) rec.lockedUntil = now + USER_LOCK_MS
     this.attempts.set(k, rec)
 
-    // IP 级:窗口内失败超限锁 IP(换用户名也无法绕过)
+    // IP 级:固定窗口内失败超限锁 IP(换用户名也无法绕过)
     const ipRec = this.ipFailures.get(ip)
-    if (!ipRec || now - (ipRec.lockedUntil ? 0 : 0) >= this.IP_WINDOW_MS || !ipRec) {
-      // 无记录或记录已过窗口 → 开新窗口
-    }
-    const cur = this.ipFailures.get(ip)
-    if (!cur || now - cur.count > Number.MAX_SAFE_INTEGER) {
-      this.ipFailures.set(ip, { count: 1, lockedUntil: 0 })
-    } else {
-      cur.count += 1
-      if (cur.count >= this.IP_FAIL_LIMIT) cur.lockedUntil = now + this.IP_LOCK_MS
-    }
+    const cur: Rec =
+      !ipRec || now - ipRec.windowStart >= this.IP_WINDOW_MS
+        ? { count: 1, lockedUntil: 0, windowStart: now }
+        : { ...ipRec, count: ipRec.count + 1 }
+    if (cur.count >= this.IP_FAIL_LIMIT) cur.lockedUntil = now + this.IP_LOCK_MS
+    this.ipFailures.set(ip, cur)
   }
 
+  /** 登录成功清掉该 IP 桶及当前用户组合的失败记录 */
   static clear(ip: string, username: string): void {
     this.attempts.delete(this.key(ip, username))
+    this.ipFailures.delete(ip)
   }
 
   static reset(): void {
