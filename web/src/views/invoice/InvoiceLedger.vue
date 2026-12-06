@@ -55,7 +55,7 @@
           clearable
           style="width: 240px"
           :prefix-icon="Search"
-          @keyup.enter="onSearch"
+          @keydown.enter="onSearch"
           @clear="onSearch"
         />
         <el-button type="primary" :icon="Search" @click="onSearch">查询</el-button>
@@ -86,7 +86,7 @@
         </el-table-column>
         <el-table-column label="对方单位" min-width="170" show-overflow-tooltip>
           <template #default="{ row }">
-            <span class="name-cell">{{ row.partner?.name || row.title || '-' }}</span>
+            <span class="name-cell">{{ invoicePartnerText(row) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="品名" min-width="130" show-overflow-tooltip>
@@ -293,6 +293,7 @@ import {Tickets,TopRight,BottomLeft,Coin,Plus,Search,Upload,InfoFilled,Download,
 import { exportExcel } from '@/utils/exporter'
 import {invoiceList,invoiceSave,invoiceImportCsv,invoiceVatSummary,invoiceToReceivable,invoiceRemove,partnerList,invoiceVatDeclaration} from '@/api/modules'
 import { fmtDate, fmtMoney, toNum, INVOICE_STATUS } from '@/utils/format'
+import { invoicePartnerText } from '@/utils/invoice-display'
 import PageHeader from '@/components/PageHeader.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import FilterBar from '@/components/FilterBar.vue'

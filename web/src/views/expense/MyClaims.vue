@@ -103,7 +103,7 @@
         show-icon
         class="rule-tip"
         title="财务业务规则"
-        description="① 票据张数 ≥ 1;② 报销金额不得超过票面合计(可填票面合计以做核验);③ 发生日期距今 ≤ 180 天;④ 金额 < 5000 直走财务,≥ 5000 须总经理审批。"
+        :description="ruleDescription"
       />
       <el-form ref="formRef" :model="form" :rules="rules" label-width="80px" class="claim-form">
         <el-form-item label="费用事由" prop="title">
@@ -268,7 +268,7 @@
           <div class="flow-diagram" :class="`flow-status-${detail.status}`">
             <div class="flow-nodes">
               <div
-                v-for="(n, i) in FLOW_NODES"
+                v-for="(n, i) in flowNodes"
                 :key="n.code"
                 class="flow-node"
                 :class="getNodeState(detail.status, n.code)"
@@ -324,6 +324,7 @@ import { markRaw } from 'vue'
 import { exportExcel } from '@/utils/exporter'
 import { claimList, claimDetail, claimCreate, claimUpdate, claimSubmit, claimWithdraw } from '@/api/modules'
 import { fmtMoney, fmtDate, fmtDateTime, CLAIM_STATUS, CLAIM_PHASE, EXPENSE_TYPES } from '@/utils/format'
+import { useGmThreshold } from '@/composables/use-gm-threshold'
 import PageHeader from '@/components/PageHeader.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -339,13 +340,16 @@ const ACTION_NAMES: Record<string, string> = {
 }
 
 /* ============ 流程图 5 节点 ============ */
-const FLOW_NODES = [
+/** A22: 总经理审批阈值随账套参数变化(取不到时回退默认 5000) */
+const { ruleDescription, stageLabel, load: loadThreshold } = useGmThreshold()
+
+const flowNodes = computed(() => [
   { code: 'draft',    label: '员工提交',    subLabel: '草稿',          icon: markRaw(Plus) },
-  { code: 'boss',     label: '总经理审批',  subLabel: '≥ ¥5000 必走',  icon: markRaw(Finished) },
+  { code: 'boss',     label: '总经理审批',  subLabel: stageLabel.value, icon: markRaw(Finished) },
   { code: 'finance',  label: '财务复核',    subLabel: '票面核验',      icon: markRaw(EditPen) },
   { code: 'cashier',  label: '出纳付款',    subLabel: '选资金科目',    icon: markRaw(Wallet) },
   { code: 'done',     label: '已付款',      subLabel: '生成凭证',      icon: markRaw(CircleCheckFilled) },
-] as const
+])
 
 /** 节点状态:active=当前 / passed=已过 / pending=未到 / skipped=跳过 / rejected=驳回到此 */
 function getNodeState(status: number, code: string): string {
@@ -645,7 +649,10 @@ async function openDetail(row: any) {
   }
 }
 
-onMounted(loadList)
+onMounted(() => {
+  loadThreshold()
+  loadList()
+})
 </script>
 
 <style scoped>

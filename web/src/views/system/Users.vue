@@ -26,7 +26,7 @@
               clearable
               :prefix-icon="Search"
               style="width: 240px"
-              @keyup.enter="searchUsers"
+              @keydown.enter="searchUsers"
             />
             <el-button type="primary" :icon="Search" @click="searchUsers">查询</el-button>
             <el-button :icon="RefreshLeft" @click="resetUserQuery">重置</el-button>

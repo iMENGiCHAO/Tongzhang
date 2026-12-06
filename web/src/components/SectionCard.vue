@@ -1,9 +1,10 @@
 <!-- SectionCard:统一的卡片容器,带标题/副标题/操作区 -->
 <template>
-  <section class="section-card" :class="{ 'is-padless': padless, 'is-glass': glass, 'is-brand': brand }">
+  <section :id="id" class="section-card" :class="{ 'is-padless': padless, 'is-glass': glass, 'is-brand': brand }">
     <header v-if="title || $slots.title || $slots.actions" class="section-head">
       <div class="section-head-text">
         <div class="section-title-row">
+          <el-icon v-if="icon" :size="16" class="section-icon"><component :is="icon" /></el-icon>
           <h3 v-if="title || $slots.title" class="section-title">
             <slot name="title">{{ title }}</slot>
           </h3>
@@ -25,6 +26,10 @@
 defineProps<{
   title?: string
   sub?: string
+  /** 标题前的图标(Element Plus 图标组件) */
+  icon?: unknown
+  /** 透传到根节点的 id(用于锚点跳转) */
+  id?: string
   badge?: { text: string; type?: 'primary' | 'success' | 'warning' | 'danger' | 'info' }
   padless?: boolean
   glass?: boolean
@@ -67,6 +72,7 @@ defineProps<{
   align-items: center;
   gap: 10px;
 }
+.section-icon { color: var(--fm-text-3); }
 .section-title {
   margin: 0;
   font-size: 15px;

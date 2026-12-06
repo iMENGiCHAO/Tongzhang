@@ -2,8 +2,8 @@
   <div class="help-page">
     <PageHeader
       title="使用说明"
-      subtitle="按角色分:登录账号不同,看到的菜单和能做的事不同 — 这里告诉您每一步怎么操作"
-      icon="Reading"
+      sub="按角色分:登录账号不同,看到的菜单和能做的事不同 — 这里告诉您每一步怎么操作"
+      :icon="Reading"
     >
       <template #actions>
         <el-tag v-if="currentUser" :type="roleTone" size="large" effect="dark">
@@ -229,16 +229,17 @@ const roleName = computed(() => {
   return '其他角色'
 })
 
-const roleTone = computed(() => {
-  return {
-    '系统管理员': 'danger',
-    '财务主管': 'warning',
-    '会计': 'primary',
-    '出纳': 'success',
-    '员工': 'info',
-    '总经理': '',
-  }[roleName.value] || ''
-})
+/** 角色 → el-tag 色调(A18:strict 覆盖全部 views 后必须显式标注联合类型) */
+const ROLE_TONES: Record<string, 'primary' | 'success' | 'warning' | 'info' | 'danger'> = {
+  '系统管理员': 'danger',
+  '财务主管': 'warning',
+  '会计': 'primary',
+  '出纳': 'success',
+  '员工': 'info',
+  '总经理': 'primary',
+}
+
+const roleTone = computed(() => ROLE_TONES[roleName.value] ?? 'info')
 
 const isCurrentRole = (id: string) => {
   const map: Record<string, string> = {
