@@ -29,7 +29,22 @@ psql -d postgres -c "create database ${DB}" >/dev/null
 (cd "$ROOT/server" && DATABASE_URL="$DB_URL" DEMO_MODE=1 pnpm run db:seed)
 
 step "5/7 e2e 活体验证"
-(cd "$ROOT/server" && DATABASE_URL="$DB_URL" DEMO_MODE=1 PORT="$PORT" node dist/main.js >/tmp/tz-verify-server.log 2>&1 &)
+SERVER_PID=""
+cleanup() {
+  # 必须回收验证服务:否则脚本退出前会等待后台作业,导致 verify-all 挂死
+  if [[ -n "${SERVER_PID}" ]] && kill -0 "$SERVER_PID" 2>/dev/null; then
+    kill "$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+  fi
+  rm -f /tmp/tz-verify-server.pid
+}
+trap cleanup EXIT
+(
+  cd "$ROOT/server" || exit 1
+  DATABASE_URL="$DB_URL" DEMO_MODE=1 PORT="$PORT" node dist/main.js >/tmp/tz-verify-server.log 2>&1 &
+  echo $! > /tmp/tz-verify-server.pid
+)
+SERVER_PID="$(cat /tmp/tz-verify-server.pid)"
 for i in $(seq 1 40); do
   code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/v1/health" || true)
   [ "$code" = "200" ] && break
@@ -51,6 +66,6 @@ step "7/7 MCP 冒烟 + 参数守卫探针(A35)"
 
 psql -d postgres -c "drop database if exists ${DB}" >/dev/null
 psql -d postgres -c "drop database if exists ${DB}_shadow" >/dev/null
-if [ -f /tmp/tz-verify-server.pid ]; then kill "$(cat /tmp/tz-verify-server.pid)" 2>/dev/null || true; rm -f /tmp/tz-verify-server.pid; fi
+cleanup
 
 printf '\n\033[1;32m全部验证通过\033[0m\n'
