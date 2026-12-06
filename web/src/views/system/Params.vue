@@ -1,12 +1,12 @@
 <template>
   <div class="params-page">
-    <PageHeader title="系统参数" subtitle="当前账套的业务参数,所有金额单位为元,税率 0-1 之间" icon="Setting">
+    <PageHeader title="系统参数" sub="当前账套的业务参数,所有金额单位为元,税率 0-1 之间" :icon="Setting">
       <template #actions>
         <el-button :icon="Refresh" @click="load">刷新</el-button>
       </template>
     </PageHeader>
 
-    <SectionCard title="报销审批阈值" icon="Money">
+    <SectionCard title="报销审批阈值" :icon="Money">
       <el-form :model="form" label-width="180px" class="param-form">
         <el-form-item label="总经理审批阈值">
           <el-input-number
@@ -37,7 +37,7 @@
       </el-form>
     </SectionCard>
 
-    <SectionCard title="参数说明" icon="InfoFilled">
+    <SectionCard title="参数说明" :icon="InfoFilled">
       <div class="info-block">
         <p>• <b>报销审批阈值</b>:决定走总经理审批的金额门槛。改完后立即对未提交/驳回重提的报销单生效。</p>
         <p>• <b>默认增值税率</b>:发票导入 CSV 时的默认税率,实际录入仍可逐张调整。</p>

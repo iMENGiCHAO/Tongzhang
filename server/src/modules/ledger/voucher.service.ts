@@ -491,10 +491,13 @@ export class VoucherService {
     if (v.status !== 1) throw new BizException(ERR.VOUCHER_STATUS, '只有待审核状态的凭证可以记账');
     if (v.createdBy === userId) throw new BizException(ERR.FORBIDDEN, '制单人与审核人不能为同一用户');
     await this.assertPeriodOpen(v.tenantId, v.date);
-    return this.prisma.voucher.update({
+    const res = await this.prisma.voucher.update({
       where: { id },
       data: { status: 2, auditedBy: userId, auditedAt: new Date(), rejectReason: null },
     });
+    // A40:凭证记账会改变科目余额,失效该租户的预聚合快照
+    BalanceService.invalidate(tenantId);
+    return res;
   }
 
   /** 反审核:已记账 → 待审核。校验期间未结账且无下游引用(R8/R7) */
@@ -508,7 +511,10 @@ export class VoucherService {
     if (refs.length > 0) {
       throw new BizException(ERR.DOWNSTREAM_REF, `该凭证已被以下业务引用,不可反审核:${refs.join('、')}`);
     }
-    return this.prisma.voucher.update({ where: { id }, data: { status: 1, auditedBy: null, auditedAt: null } });
+    const res = await this.prisma.voucher.update({ where: { id }, data: { status: 1, auditedBy: null, auditedAt: null } });
+    // A40:反审核改变科目余额,失效该租户的预聚合快照
+    BalanceService.invalidate(tenantId);
+    return res;
   }
 
   private async downstreamRefs(tenantId: number, voucherId: number): Promise<string[]> {

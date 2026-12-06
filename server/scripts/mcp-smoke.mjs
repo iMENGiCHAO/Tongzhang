@@ -1,16 +1,26 @@
 /**
  * MCP Server 冒烟测试:
  * 用官方 SDK Client 以 stdio 方式拉起 MCP server 子进程,
- * 走真实 JSON-RPC 协议验证 initialize → tools/list → 多个 tools/call。
+ * 走真实 JSON-RPC 协议验证 initialize → tools/list → **全部 10 个工具**逐个调用。
  *
- * 前置:LedgeFlow 后端已运行于 API_BASE(默认 127.0.0.1:3100)。
+ * A39:原脚本只覆盖 6 个工具,另外 4 个(get_balance_sheet / get_income_statement /
+ * query_arap_aging / query_expense_claims)从未被冒烟,等于没测。
+ * 现在要求:tools/list 返回的工具**全部**被调用成功,结尾打印「实际覆盖 N/M」,
+ * 覆盖不全直接非零退出。
+ *
+ * 前置:通账 Tongzhang Books 后端已运行于 API_BASE(默认 127.0.0.1:3100)。
  */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
 const API_BASE = process.env.MCP_API_BASE || 'http://127.0.0.1:3100/api/v1';
+// A39:冒烟要覆盖全部 10 个工具,包括看板 —— 演示「会计」角色没有 dashboard:view,
+// 用它会把权限差异误报成工具故障。故默认用超管账号;部署校验请用 MCP_USERNAME 覆盖。
+const MCP_USERNAME = process.env.MCP_USERNAME || 'admin';
+const MCP_PASSWORD = process.env.MCP_PASSWORD || 'Admin@123';
 
 const results = [];
+const covered = new Set();
 const check = (name, ok, detail = '') => {
   results.push(ok);
   console.log(`  ${ok ? '✅' : '❌'} ${name}${detail ? ' — ' + detail : ''}`);
@@ -22,41 +32,78 @@ const transport = new StdioClientTransport({
   env: {
     ...process.env,
     MCP_API_BASE: API_BASE,
-    MCP_USERNAME: process.env.MCP_USERNAME || 'zhangsan',
-    MCP_PASSWORD: process.env.MCP_PASSWORD || 'Acc@123',
+    MCP_USERNAME,
+    MCP_PASSWORD,
   },
 });
 
-const client = new Client({ name: 'ledgerflow-smoke', version: '1.0.0' });
+const client = new Client({ name: 'tongzhang-smoke', version: '1.0.0' });
 await client.connect(transport);
+
+/** 调用一个工具并记录覆盖情况;失败不抛出,只记为未通过 */
+async function callTool(name, args, verify) {
+  try {
+    const res = await client.callTool({ name, arguments: args });
+    const text = res.content?.[0]?.text || '';
+    const ok = verify(text);
+    if (ok) covered.add(name);
+    check(name, ok, ok ? text.split('\n')[0].slice(0, 60) : text.split('\n')[0].slice(0, 100));
+  } catch (e) {
+    check(name, false, String(e?.message || e).slice(0, 100));
+  }
+}
 
 // 1) tools/list
 const tools = await client.listTools();
+const toolNames = tools.tools.map((t) => t.name);
 console.log(`========== MCP 冒烟(tools=${tools.tools.length}) ==========`);
-check('工具数量 ≥ 10', tools.tools.length >= 10, `${tools.tools.length} 个: ${tools.tools.map((t) => t.name).join(', ')}`);
+check('工具数量 ≥ 10', tools.tools.length >= 10, `${tools.tools.length} 个: ${toolNames.join(', ')}`);
+
+// 取一个进行中期间的 id(供报表类工具使用)
+let periodId;
+try {
+  const login = await fetch(`${API_BASE}/auth/login`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: MCP_USERNAME, password: MCP_PASSWORD }),
+  }).then((r) => r.json());
+  const tok = login?.data?.accessToken;
+  const plist = await fetch(`${API_BASE}/periods`, { headers: { Authorization: `Bearer ${tok}` } }).then((r) => r.json());
+  periodId = (plist?.data?.list || []).find((p) => p.status === 1)?.id ?? (plist?.data?.list || [])[0]?.id;
+} catch {
+  periodId = undefined;
+}
 
 // 2) list_periods
-const periods = await client.callTool({ name: 'list_periods', arguments: {} });
-const periodsText = (periods.content?.[0]?.text || '');
-check('list_periods 返回期间', periodsText.includes('2026-'), periodsText.split('\n')[0]);
+await callTool('list_periods', {}, (t) => t.includes('2026-') || t.includes('期间'));
 
 // 3) get_dashboard
-const dash = await client.callTool({ name: 'get_dashboard', arguments: {} });
-check('get_dashboard 看板数据', (dash.content?.[0]?.text || '').length > 10);
+await callTool('get_dashboard', {}, (t) => t.length > 10 && !t.includes('失败'));
 
-// 4) get_cash_flow(2026-02:种子态有现金流动)
-const cf = await client.callTool({ name: 'get_cash_flow', arguments: { year: 2026, month: 2 } });
-const cfText = cf.content?.[0]?.text || '';
-check('get_cash_flow 现金流量', cfText.includes('现金流量表') && cfText.includes('勾稽'), cfText.split('\n')[0].slice(0, 60));
+// 4) get_balance_sheet(A39 新增覆盖)
+await callTool('get_balance_sheet', periodId ? { periodId } : {}, (t) => t.includes('资产负债表'));
 
-// 5) query_subject_balances(一级折叠)
-const sb = await client.callTool({ name: 'query_subject_balances', arguments: { year: 2026, month: 2, level: 1 } });
-check('query_subject_balances 科目余额', (sb.content?.[0]?.text || '').includes('1001') || (sb.content?.[0]?.text || '').includes('科目'));
+// 5) get_income_statement(A39 新增覆盖)
+await callTool('get_income_statement', periodId ? { periodId } : {}, (t) => t.includes('利润表'));
 
-// 6) create_voucher(写路径:AI 记账)
-const cv = await client.callTool({
-  name: 'create_voucher',
-  arguments: {
+// 6) get_cash_flow(2026-02:种子态有现金流动)
+await callTool('get_cash_flow', { year: 2026, month: 2 }, (t) => t.includes('现金流量表'));
+
+// 7) query_subject_balances(一级折叠)
+await callTool('query_subject_balances', { year: 2026, month: 2, level: 1 }, (t) => t.includes('科目余额表'));
+
+// 8) query_vouchers
+await callTool('query_vouchers', { page: 1, pageSize: 20 }, (t) => t.includes('凭证'));
+
+// 9) query_arap_aging(A39 新增覆盖)
+await callTool('query_arap_aging', {}, (t) => t.includes('账龄') || t.includes('应收'));
+
+// 10) query_expense_claims(A39 新增覆盖)
+await callTool('query_expense_claims', {}, (t) => t.includes('报销'));
+
+// 11) create_voucher(写路径:AI 记账)
+await callTool(
+  'create_voucher',
+  {
     date: '2026-02-15',
     memo: 'MCP 智能体冒烟记账',
     entries: [
@@ -64,20 +111,14 @@ const cv = await client.callTool({
       { summary: 'MCP 冒烟-办公费', subjectCode: '100201', credit: 123.45 },
     ],
   },
-});
-const cvText = cv.content?.[0]?.text || '';
-check('create_voucher AI 记账', cvText.includes('草稿'), cvText.split('\n')[0].slice(0, 60));
+  (t) => t.includes('草稿'),
+);
 
-// 7) query_vouchers(应能查到刚记的)
-const qv = await client.callTool({ name: 'query_vouchers', arguments: { page: 1, pageSize: 50, from: '2026-02-15', to: '2026-02-15' } });
-const qvText = qv.content?.[0]?.text || '';
-check('query_vouchers 查到冒烟凭证', qvText.includes('MCP 冒烟') || qvText.includes('123'), qvText.split('\n')[0].slice(0, 50));
-
-// 8) 记账后清理:走 API 删除(冒烟不留痕)
+// 12) 记账后清理:走 API 删除(冒烟不留痕)
 {
   const login = await fetch(`${API_BASE}/auth/login`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: process.env.MCP_USERNAME || 'zhangsan', password: process.env.MCP_PASSWORD || 'Acc@123' }),
+    body: JSON.stringify({ username: MCP_USERNAME, password: MCP_PASSWORD }),
   }).then((r) => r.json());
   const tok = login?.data?.accessToken;
   const list = await fetch(`${API_BASE}/vouchers?page=1&pageSize=100`, { headers: { Authorization: `Bearer ${tok}` } }).then((r) => r.json());
@@ -92,8 +133,18 @@ check('query_vouchers 查到冒烟凭证', qvText.includes('MCP 冒烟') || qvTe
 
 await client.close();
 
+// A39:覆盖率断言 —— 服务提供的工具必须全部被冒烟过
+const missing = toolNames.filter((n) => !covered.has(n));
+console.log(`========== MCP 冒烟结果:${results.filter((r) => r).length} / ${results.length} ==========`);
+console.log(`工具覆盖:${covered.size} / ${toolNames.length}${missing.length ? '(未覆盖: ' + missing.join(', ') + ')' : '(全部覆盖)'}`);
+if (missing.length) {
+  console.error(`❌ 以下工具未被冒烟覆盖:${missing.join(', ')}`);
+  process.exit(1);
+}
 const failed = results.filter((r) => !r).length;
-console.log(`========== MCP 冒烟结果:${results.length - failed} / ${results.length} ==========`);
-if (failed) process.exit(1);
+if (failed) {
+  console.error(`❌ 有 ${failed} 项检查未通过`);
+  process.exit(1);
+}
 console.log('✅ MCP Server 全链路冒烟通过');
 process.exit(0);

@@ -171,14 +171,15 @@ export const deleteTenant = (id: number) => client.delete(`/tenants/${id}`)
 export const createNewTenant = (data: { name: string; taxNo?: string | null; legalRep?: string | null; address?: string | null; startYear: number; startMonth: number }) =>
   client.post('/tenants', data)
 /** 系统参数 */
-export const getCurrentParams = () => client.get('/tenants/current/params').then((r) => r.data)
+export const getCurrentParams = (): Promise<{ gmExpenseThreshold: number; defaultTaxRate: number }> =>
+  client.get('/tenants/current/params').then(Adapters.tenantParams)
 export const updateCurrentParams = (data: { gmExpenseThreshold?: number; defaultTaxRate?: number }) =>
-  client.put('/tenants/current/params', data).then((r) => r.data)
+  client.put('/tenants/current/params', data).then(Adapters.tenantParams)
 /** 退出登录:后端把 jti 加入黑名单,后续 token 立即失效 */
-export const authLogout = (data: { jti: string; accessExp: number; refreshJti?: string; refreshExp?: number }) => client.post('/auth/logout', data).then((r) => r.data)
+export const authLogout = (data: { jti: string; accessExp: number; refreshJti?: string; refreshExp?: number }) => client.post('/auth/logout', data)
 /** 切换账套(后端发新 token) */
 export const switchToTenantApi = (tenantId: number) =>
-  client.post('/auth/switch-tenant', { tenantId }).then((r) => r.data)
+  client.post('/auth/switch-tenant', { tenantId })
 export const claimDetail = (id: number) => client.get(`/expense-claims/${id}`).then(Adapters.claimDetail)
 export const claimCreate = (data: {
   title: string

@@ -38,20 +38,24 @@ export class DashboardService {
     const cash = r2([...balMap.entries()].filter(([sid]) => cashSubjectIds.has(sid)).reduce((a, [, b]) => a + b.closeDebit - b.closeCredit, 0));
 
     // 往来
-    const bills = await this.prisma.arapBill.findMany({ where: { tenantId, type: { in: [1, 3] } } });
-    let arOutstanding = 0;
-    let arOverdue = 0;
-    let apOutstanding = 0;
-    for (const b of bills) {
-      const out = Number(b.amount) - Number(b.writtenOff);
-      if (out <= 0.004) continue;
-      if (b.type === 1) {
-        arOutstanding += out;
-        if (b.dueDate && new Date(b.dueDate) < now) arOverdue += out;
-      } else {
-        apOutstanding += out;
-      }
-    }
+    // A40:改 SQL 侧聚合 —— 原先把全部应收/应付单据 findMany 进内存再逐笔汇总,
+    // 单据量大时内存与延迟都不可控。口径保持一致:未核销余额 > 0.004 才计入,
+    // 逾期按到期日早于今天判定。
+    const aggRows = await this.prisma.$queryRawUnsafe<{ ar: string; overdue: string; ap: string }[]>(
+      `SELECT
+         COALESCE(SUM(CASE WHEN b.type=1 THEN b."amount" - b."writtenOff" ELSE 0 END),0)::text AS ar,
+         COALESCE(SUM(CASE WHEN b.type=1 AND b."dueDate" < $2 THEN b."amount" - b."writtenOff" ELSE 0 END),0)::text AS overdue,
+         COALESCE(SUM(CASE WHEN b.type=3 THEN b."amount" - b."writtenOff" ELSE 0 END),0)::text AS ap
+       FROM "ArapBill" b
+       WHERE b."tenantId" = $1 AND b.type IN (1,3)
+         AND (b."amount" - b."writtenOff") > 0.004`,
+      tenantId,
+      now,
+    );
+    const aggRow = aggRows[0] || { ar: '0', overdue: '0', ap: '0' };
+    const arOutstanding = Number(aggRow.ar || 0);
+    const arOverdue = Number(aggRow.overdue || 0);
+    const apOutstanding = Number(aggRow.ap || 0);
 
     // 本期利润表(最近期间)
     const isReport = await this.reports.buildReport(tenantId, 'IS', cur.seq);
