@@ -124,11 +124,11 @@ export class SystemService {
     // 越权防御:isSuper 仅当前全局超管可设置;非超管的 isSuper 字段一律剥离(防自我提权/降级超管)
     if (dto.isSuper === true && !actor.isSuper) throw new ForbiddenException('仅超级管理员可授予超管权限');
     const isSuperChange = actor.isSuper ? dto.isSuper : undefined;
-    // A8:禁用/改角色后立即失效用户态缓存,并吊销其全部 refresh 会话(下次刷新即被拒)
-    if (dto.status === 0 || dto.roleIds !== undefined) {
-      UserStateCache.invalidate(id);
-    }
-    return this.prisma.$transaction(async (tx) => {
+    const statusChanged = dto.status !== undefined && dto.status !== user.status;
+    const isSuperChanged = isSuperChange !== undefined && isSuperChange !== user.isSuper;
+    const shouldInvalidate = statusChanged || isSuperChanged || dto.roleIds !== undefined;
+    // A8:状态/角色/超管身份变化后立即失效用户态缓存;必须在事务成功提交后执行。
+    const result = await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id },
         data: {
@@ -157,10 +157,16 @@ export class SystemService {
       // A9:响应体不含 passwordHash
       return tx.user.findUnique({ where: { id }, select: SystemService.USER_PUBLIC_SELECT });
     });
+    if (shouldInvalidate) {
+      UserStateCache.invalidate(id);
+    }
+    return result;
   }
 
   async resetPassword(id: number, password: string, actor: SessionUser) {
-    if (!password || password.length < 6) throw new BadRequestException('密码至少6位');
+    // A31:与创建用户、自助改密共用同一套密码策略,拒绝弱口令。
+    const pol = validatePassword(password);
+    if (!pol.ok) throw new BadRequestException(passwordPolicyMessage(pol.errors));
     // 越权防御:不得重置权限高于自己的账号(超管仅可被超管重置)
     const target = await this.prisma.user.findUnique({ where: { id } });
     if (!target) throw new NotFoundException('用户不存在');
