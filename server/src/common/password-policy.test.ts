@@ -1,0 +1,32 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { validatePassword, PASSWORD_MIN_LENGTH } from './password-policy'
+
+test('A31:长度不足 12 位被拒', () => {
+  const r = validatePassword('Ab1!2345')
+  assert.equal(r.ok, false)
+  assert.ok(r.errors.some((e) => e.includes(String(PASSWORD_MIN_LENGTH))))
+})
+
+test('A31:字符类别不足三类被拒', () => {
+  assert.equal(validatePassword('abcdefghijklmn').ok, false) // 全小写
+  assert.equal(validatePassword('123456781234').ok, false) // 全数字
+  assert.equal(validatePassword('Abcdefghijk1').ok, true) // 大小写+数字
+})
+
+test('A31:常见弱口令黑名单拦截(即使满足长度与类别)', () => {
+  const r = validatePassword('Password123!')
+  assert.equal(r.ok, false)
+  assert.ok(r.errors.some((e) => e.includes('常见')))
+})
+
+test('A31:强密码通过', () => {
+  assert.equal(validatePassword('Xk9#mQ2vLp7!').ok, true)
+  assert.equal(validatePassword('Tz-Finance#2026').ok, true)
+})
+
+test('A31:非字符串输入被拒', () => {
+  assert.equal(validatePassword(undefined).ok, false)
+  assert.equal(validatePassword(null).ok, false)
+  assert.equal(validatePassword(123456 as any).ok, false)
+})

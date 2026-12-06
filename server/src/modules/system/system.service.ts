@@ -4,6 +4,8 @@ import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'fs';
 import { basename, join } from 'path';
 import { promisify } from 'util';
 import * as bcrypt from 'bcryptjs';
+import { UserStateCache } from '../../common/user-state';
+import { validatePassword, passwordPolicyMessage } from '../../common/password-policy';
 import { PrismaService } from '../../prisma.service';
 import { ALL_PERMS } from '../../constants/master-data';
 import type { SessionUser } from '../../common/decorators';
@@ -19,6 +21,23 @@ export class SystemService {
   ) {}
 
   // ==================== 用户 ====================
+
+  // A9:用户公开字段白名单——passwordHash 严禁出现在任何 API 响应中
+  // (bcrypt 哈希虽不可逆,但泄露后可离线爆破,违反最小暴露原则)
+  private static readonly USER_PUBLIC_SELECT = {
+    id: true,
+    username: true,
+    realName: true,
+    phone: true,
+    email: true,
+    status: true,
+    isSuper: true,
+    deptId: true,
+    dept: { select: { id: true, code: true, name: true } },
+    createdAt: true,
+    userRoles: { select: { role: { select: { id: true, code: true, name: true } } } },
+    userTenants: { select: { tenantId: true, isDefault: true, tenant: { select: { name: true } } } },
+  } as const;
 
   async listUsers(q: { page?: number; pageSize?: number; keyword?: string }) {
     const where = q.keyword
@@ -38,20 +57,7 @@ export class SystemService {
         orderBy: { id: 'asc' },
         skip: (page - 1) * pageSize,
         take: pageSize,
-        select: {
-          id: true,
-          username: true,
-          realName: true,
-          phone: true,
-          email: true,
-          status: true,
-          isSuper: true,
-          deptId: true,
-          dept: { select: { id: true, code: true, name: true } },
-          createdAt: true,
-          userRoles: { select: { role: { select: { id: true, code: true, name: true } } } },
-          userTenants: { select: { tenantId: true, isDefault: true, tenant: { select: { name: true } } } },
-        },
+        select: SystemService.USER_PUBLIC_SELECT,
       }),
     ]);
     return { total, page, pageSize, list };
@@ -72,7 +78,9 @@ export class SystemService {
     actor: SessionUser,
   ) {
     if (dto.username.trim().length < 2) throw new BadRequestException('用户名至少2个字符');
-    if (!dto.password || dto.password.length < 6) throw new BadRequestException('密码至少6位');
+    // A31:统一密码策略(≥12 位 + 三类字符 + 弱口令黑名单)
+    const pol = validatePassword(dto.password);
+    if (!pol.ok) throw new BadRequestException(passwordPolicyMessage(pol.errors));
     const dup = await this.prisma.user.findUnique({ where: { username: dto.username.trim() } });
     if (dup) throw new BadRequestException('用户名已存在');
     // 越权防御:isSuper 仅当前全局超管可设置,普通租户管理员不得赋予
@@ -91,6 +99,8 @@ export class SystemService {
           create: (dto.tenantIds ?? []).map((tenantId, i) => ({ tenantId, isDefault: i === 0 })),
         },
       },
+      // A9:响应体不含 passwordHash
+      select: SystemService.USER_PUBLIC_SELECT,
     });
   }
 
@@ -113,6 +123,10 @@ export class SystemService {
     // 越权防御:isSuper 仅当前全局超管可设置;非超管的 isSuper 字段一律剥离(防自我提权/降级超管)
     if (dto.isSuper === true && !actor.isSuper) throw new ForbiddenException('仅超级管理员可授予超管权限');
     const isSuperChange = actor.isSuper ? dto.isSuper : undefined;
+    // A8:禁用/改角色后立即失效用户态缓存,并吊销其全部 refresh 会话(下次刷新即被拒)
+    if (dto.status === 0 || dto.roleIds !== undefined) {
+      UserStateCache.invalidate(id);
+    }
     return this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id },
@@ -139,7 +153,8 @@ export class SystemService {
           });
         }
       }
-      return tx.user.findUnique({ where: { id }, include: { userRoles: true, userTenants: true } });
+      // A9:响应体不含 passwordHash
+      return tx.user.findUnique({ where: { id }, select: SystemService.USER_PUBLIC_SELECT });
     });
   }
 

@@ -39,6 +39,13 @@ async function login(username, password) {
   return r.data.accessToken;
 }
 
+/** 需要 refreshToken 的场景用这个(A30 轮换/复用检测) */
+async function loginFull(username, password) {
+  const r = await api('POST', '/auth/login', { body: { username, password } });
+  if (r.code !== 0) throw new Error(`登录失败 ${username}: ${r.message}`);
+  return r.data;
+}
+
 async function main() {
   console.log('== 1. 认证与权限 ==');
   const cfoToken = await login('cfo', 'Cfo@123');
@@ -231,6 +238,39 @@ async function main() {
   assert(dash.code === 0 && dash.data.currentPeriod.revenue > 0, `经营看板(本期收入 ${dash.data?.currentPeriod?.revenue})`);
   const logs = await api('GET', '/operation-logs?page=1&pageSize=5', { token: await login('admin', 'Admin@123') });
   assert(logs.code === 0 && logs.data.total > 10, `操作日志留痕(${logs.data?.total} 条)`);
+
+  console.log('== 11. 安全线回归(A8/A9/A29/A30) ==');
+  // 随机后缀保证脚本可重复执行(不依赖干净库)
+  const uniq = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  // A9:创建/更新用户响应体不得泄露 passwordHash
+  const createdUser = await api('POST', '/users', { token: await login('admin', 'Admin@123'), body: { username: 'a9probe_' + uniq, password: 'Str0ng#Pass2026', realName: 'A9探针' } });
+  assert(createdUser.code === 0 && !('passwordHash' in (createdUser.data || {})), `A9:创建用户响应无 passwordHash`);
+  const updUser = await api('PUT', `/users/${createdUser.data.id}`, { token: await login('admin', 'Admin@123'), body: { realName: 'A9探针改' } });
+  assert(updUser.code === 0 && !('passwordHash' in (updUser.data || {})), 'A9:更新用户响应无 passwordHash');
+  // A31:弱密码在创建用户时被拒
+  const weak = await api('POST', '/users', { token: await login('admin', 'Admin@123'), body: { username: 'weakpw_' + uniq, password: 'abc123', realName: '弱口令' } });
+  assert(weak.code !== 0 && String(weak.message).includes('安全要求'), 'A31:弱密码被密码策略拒绝');
+  // A29:登录失败文案统一,不泄露剩余次数(可被用于枚举用户名)
+  const bad = await api('POST', '/auth/login', { body: { username: 'nobody_here', password: 'whatever' } });
+  assert(bad.code === 40100 && !String(bad.message).includes('尝试机会'), 'A29:失败文案统一不泄露剩余次数');
+  // A8:禁用用户后,其已签发的 access token 立即失效
+  const a8emp = await login('wangwu', 'Emp@123');
+  const a8users = await api('GET', '/users?keyword=wangwu', { token: await login('admin', 'Admin@123') });
+  const wid = a8users.data.list.find((u) => u.username === 'wangwu')?.id;
+  assert(wid, 'A8:找到 wangwu 账号');
+  const dis = await api('PUT', `/users/${wid}`, { token: await login('admin', 'Admin@123'), body: { status: 0 } });
+  assert(dis.code === 0, 'A8:禁用成功');
+  const kicked = await api('GET', '/expense-claims', { token: a8emp });
+  assert(kicked.code === 40100, 'A8:禁用后旧 access token 被拒(40100)');
+  await api('PUT', `/users/${wid}`, { token: await login('admin', 'Admin@123'), body: { status: 1 } });
+  // A30:refresh 一次性轮换 + 复用检测(旧 refresh 复用 → 整族吊销)
+  const a30 = await loginFull('wangwu', 'Emp@123');
+  const rot = await api('POST', '/auth/refresh', { body: { refreshToken: a30.refreshToken } });
+  assert(rot.code === 0 && rot.data?.refreshToken, 'A30:refresh 轮换出新对');
+  const reuse = await api('POST', '/auth/refresh', { body: { refreshToken: a30.refreshToken } });
+  assert(reuse.code !== 0, 'A30:旧 refresh 复用被拒');
+  const fam = await api('POST', '/auth/refresh', { body: { refreshToken: rot.data.refreshToken } });
+  assert(fam.code !== 0, 'A30:复用检测吊销整族,轮换出的新 token 也失效');
 
   console.log('\n========== E2E 结果 ==========');
   console.log(`通过 ${passed} / ${passed + failed}`);

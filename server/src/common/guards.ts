@@ -5,6 +5,7 @@ import type { Request } from 'express';
 import { ERR } from './errors';
 import { IS_PUBLIC_KEY, PERM_KEY, SessionUser } from './decorators';
 import { TokenBlacklist } from './token-blacklist';
+import { UserStateCache } from './user-state';
 
 /**
  * 关键设计:tsx 运行时的 constructor 依赖注入(基于 reflect-metadata)存在不稳定性,
@@ -46,9 +47,23 @@ export class JwtAuthGuard implements CanActivate {
       if (jti && TokenBlacklist.isRevoked(jti)) {
         throw new Error('token revoked');
       }
+      // A8:实时校验用户态(30s 缓存)。禁用用户立即踢下线;
+      // 权限用缓存里的最新值覆盖 token 快照(管理员撤权后最迟 30s 生效)。
+      // 查库失败(get 返回 null)降级放行——数据库故障时全站本就不可用,不额外放大故障面。
+      const uid = (payload as { uid?: number }).uid;
+      if (typeof uid === 'number') {
+        const st = await UserStateCache.get(uid);
+        if (st !== null) {
+          if (st.status !== 1) {
+            throw new UnauthorizedException({ code: ERR.UNAUTHORIZED, message: '账号已被禁用,请联系管理员', data: null });
+          }
+          (payload as SessionUser).perms = st.perms;
+        }
+      }
       req.user = payload as SessionUser;
       return true;
-    } catch {
+    } catch (e) {
+      if (e instanceof UnauthorizedException) throw e;
       throw new UnauthorizedException({ code: ERR.UNAUTHORIZED, message: '登录已过期,请重新登录', data: null });
     }
   }

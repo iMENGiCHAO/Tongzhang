@@ -34,6 +34,10 @@ async function bootstrap() {
   const { TokenBlacklist } = await import('./common/token-blacklist');
   await TokenBlacklist.init(app.get(PrismaService, { strict: false }));
 
+  // A8:用户态缓存(禁用用户 30s 内踢下线;管理员操作后 invalidate 立即生效)
+  const { UserStateCache } = await import('./common/user-state');
+  UserStateCache.init(app.get(PrismaService, { strict: false }));
+
   // 结构化访问日志:一行 JSON(method/path/status/耗时;>1s 标 slow;health 静默)
   const { metrics } = await import('./common/metrics');
   app.use((req: any, res: any, next: any) => {

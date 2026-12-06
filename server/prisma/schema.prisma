@@ -278,6 +278,23 @@ model TokenRevocation {
   @@index([expAt])
 }
 
+// ==================== 刷新令牌会话(A30) ====================
+
+// refresh token 一次性轮换与复用检测:每次 refresh 旧行 revoked、新行入族;
+// 检测到已 revoked 的 jti 被再次使用 → 判定泄露,吊销整个 family
+model RefreshSession {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  jti       String    @unique
+  familyId  String
+  expAt     DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([familyId])
+}
+
 // ==================== 凭证模板 ====================
 
 model VoucherTemplate {
