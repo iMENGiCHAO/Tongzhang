@@ -67,7 +67,7 @@
             clearable
             :prefix-icon="Search"
             style="width: 240px"
-            @keyup.enter="onSearchJournal"
+            @keydown.enter="onSearchJournal"
             @clear="onSearchJournal"
           />
           <el-button type="primary" :icon="Search" @click="onSearchJournal">查询</el-button>

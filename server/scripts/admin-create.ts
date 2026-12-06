@@ -14,7 +14,7 @@
  */
 import { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
-import { parseAdminArgs, passwordWarnings, adminCreateUsage } from '../src/common/admin-create'
+import { parseAdminArgs, passwordCheck, adminCreateUsage } from '../src/common/admin-create'
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2)
@@ -31,8 +31,13 @@ async function main(): Promise<void> {
     process.exitCode = 1
     return
   }
-  for (const w of passwordWarnings(args)) {
-    console.warn(`[admin-create][警告] ${w}`)
+  // A31:密码策略强制(与系统内创建/重置同一套标准),不通过直接退出
+  const pol = passwordCheck(args)
+  if (!pol.ok) {
+    console.error('[admin-create] 密码不满足安全要求:')
+    for (const e of pol.errors) console.error(`  - ${e}`)
+    process.exitCode = 1
+    return
   }
 
   const prisma = new PrismaClient()

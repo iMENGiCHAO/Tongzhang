@@ -16,6 +16,11 @@ test('损益结转检查包含结转凭证且未结转仍阻断', async () => {
     },
     tenant: { findUniqueOrThrow: async () => ({ startYear: 2025, startMonth: 1 }) },
     voucher: { count: async () => 0 },
+    // A6:结账清单新增折旧/工资检查,测试桩需覆盖对应查询
+    depreciationRecord: { count: async () => 1, groupBy: async () => [] },
+    fixedAsset: { findMany: async () => [] },
+    payrollBatch: { findUnique: async () => ({ status: 3 }) },
+    employee: { count: async () => 0 },
     $queryRawUnsafe: async (sql: string) => { sqls.push(sql); return [] },
   }
   const balance = { subjectsOf: async () => [], computeBalances: async () => new Map() }

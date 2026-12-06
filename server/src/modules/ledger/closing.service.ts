@@ -4,6 +4,7 @@ import { PrismaService } from '../../prisma.service';
 import { BizException, ERR } from '../../common/errors';
 import { BalanceService, SubjectBalance, periodSeq } from './balance.service';
 import { VoucherService } from './voucher.service';
+import { depreciationCheck, payrollCheck, DepCandidate } from './closing-check';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
@@ -72,6 +73,44 @@ export class ClosingService {
     }
     const trialOk = Math.abs(sumD - sumC) < 0.01;
 
+    // A6:本期折旧是否已计提(漏提折旧 → 成本费用少计,结账后账实不符)
+    const monthStart = new Date(period.year, period.month - 1, 1);
+    const monthEnd = new Date(period.year, period.month, 0);
+    const depRecords = await this.prisma.depreciationRecord.groupBy({
+      by: ['assetId'],
+      where: { tenantId, periodId: period.id },
+      _count: { _all: true },
+    });
+    const depAssets = await this.prisma.fixedAsset.findMany({
+      where: {
+        tenantId,
+        OR: [{ status: { in: [1, 2] } }, { status: 3, disposeDate: { lte: monthEnd } }],
+      },
+    });
+    const depAccum = await this.prisma.depreciationRecord.groupBy({
+      by: ['assetId'],
+      where: { tenantId },
+      _sum: { depAmount: true },
+    });
+    const depAccumMap = new Map(depAccum.map((r) => [r.assetId, Number(r._sum.depAmount ?? 0)]));
+    const depCandidates: DepCandidate[] = [];
+    for (const a of depAssets) {
+      if (a.acquiredDate >= monthStart) continue; // 当月新增次月起提
+      if (a.status === 3 && (!a.disposeDate || a.disposeDate < monthStart || a.disposeDate > monthEnd)) continue;
+      const totalDep = r2(Number(a.originalValue) * (1 - Number(a.salvageRate)));
+      const accumulated = depAccumMap.get(a.id) ?? 0;
+      depCandidates.push({ assetId: a.id, totalDep, accumulated });
+    }
+    const dep = depreciationCheck(depRecords.map((record) => ({ assetId: record.assetId })), depCandidates);
+
+    // A6:本期工资是否已计提并发放
+    const batch = await this.prisma.payrollBatch.findUnique({
+      where: { tenantId_year_month: { tenantId, year: period.year, month: period.month } },
+      select: { status: true },
+    });
+    const activeEmployees = await this.prisma.employee.count({ where: { tenantId, status: 1 } });
+    const pay = payrollCheck(batch, activeEmployees);
+
     const items: ChecklistItem[] = [
       { key: 'prev_closed', name: '上一会计期间已结账', pass: prevPass, blocking: true, detail: prevDetail },
       { key: 'no_pending_voucher', name: '无草稿及待审核凭证', pass: unfinished === 0, blocking: true, detail: unfinished > 0 ? `存在 ${unfinished} 张未处理凭证` : '' },
@@ -89,6 +128,9 @@ export class ClosingService {
         blocking: true,
         detail: trialOk ? `合计 ${r2(sumD).toFixed(2)}` : `借方 ${r2(sumD).toFixed(2)} ≠ 贷方 ${r2(sumC).toFixed(2)}`,
       },
+      // A6:阻断项——漏提折旧或漏发工资不得结账
+      { key: 'depreciation_done', name: '本期折旧已计提', pass: dep.pass, blocking: true, detail: dep.detail },
+      { key: 'payroll_done', name: '本期工资已计提并发放', pass: pay.pass, blocking: true, detail: pay.detail },
     ];
     return { items };
   }

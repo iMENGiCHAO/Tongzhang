@@ -1,7 +1,9 @@
-import { Body, Controller, Get, HttpCode, Post, UsePipes } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req, UsePipes } from '@nestjs/common';
+import type { Request } from 'express';
 import { IsInt, IsOptional, IsString, MinLength } from 'class-validator';
 import { AuthService } from './auth.service';
-import { CurrentUser, OpLog, Public, SessionUser } from '../../common/decorators';
+import { PASSWORD_MIN_LENGTH } from '../../common/password-policy';
+import { CurrentUser, getIp, OpLog, Public, SessionUser } from '../../common/decorators';
 
 export class LoginDto {
   @IsString()
@@ -16,6 +18,12 @@ export class RefreshDto {
   refreshToken!: string;
 }
 
+export class LogoutDto {
+  @IsOptional()
+  @IsString()
+  refreshToken?: string;
+}
+
 export class SwitchTenantDto {
   @IsInt()
   tenantId!: number;
@@ -26,8 +34,9 @@ export class ChangePasswordDto {
   @MinLength(1)
   oldPassword!: string;
   @IsString()
-  @MinLength(6)
+  @MinLength(PASSWORD_MIN_LENGTH)
   newPassword!: string;
+
 }
 
 @Controller('auth')
@@ -37,8 +46,9 @@ export class AuthController {
   @Public()
   @HttpCode(200)
   @Post('login')
-  async login(@Body() dto: LoginDto) {
-    return this.auth.login(dto.username.trim(), dto.password);
+  async login(@Req() req: Request, @Body() dto: LoginDto) {
+    // A29:限流计数键组合 IP + 用户名,防止同 IP 换用户名绕过
+    return this.auth.login(dto.username.trim(), dto.password, getIp(req));
   }
 
   @Public()
@@ -72,8 +82,15 @@ export class AuthController {
   @OpLog('退出登录')
   logout(
     @CurrentUser() user: SessionUser,
-    @Body() dto: { jti: string; refreshJti?: string; accessExp?: number; refreshExp?: number },
+    @Req() req: Request,
+    @Body() dto: LogoutDto,
   ) {
-    return this.auth.logout(user.uid, dto.jti, dto.refreshJti || '', dto.accessExp || 0, dto.refreshExp || 0);
+    return this.auth.logout(user.uid, bearerToken(req), dto.refreshToken);
   }
+}
+
+/** 取请求头中的 Bearer access token(只由服务端校验,jti/exp 不接受客户端自报) */
+function bearerToken(req: Request): string {
+  const authorization = req.headers.authorization || '';
+  return authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
 }

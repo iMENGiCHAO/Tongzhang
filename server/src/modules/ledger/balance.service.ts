@@ -34,6 +34,18 @@ export interface SubjectInfo {
 
 const n = (v: unknown) => Number(v ?? 0);
 
+/** A40:预聚合快照 TTL(毫秒)——同一租户同一期间的余额结果在窗口内复用 */
+const SNAPSHOT_TTL_MS = Number(process.env.BALANCE_SNAPSHOT_TTL_MS || 30_000);
+
+interface Snapshot {
+  ts: number
+  data: Map<number, SubjectBalance>
+}
+
+/** A40:按租户保存的预聚合快照 */
+const snapshots = new Map<string, Snapshot>();
+
+
 /**
  * 账务计算核心:基于「期初余额 + 已记账凭证分录」实时推导科目余额。
  * 无增量状态,天然幂等,红冲/反审核自动正确。
@@ -73,8 +85,14 @@ export class BalanceService {
   ): Promise<Map<number, SubjectBalance>> {
     const sSeq = startSeq ?? endSeq;
     const yStart = periodSeq(yearStartYear ?? yearFromSeq(sSeq), 1);
+    const cacheKey = `${tenantId}|${endSeq}|${sSeq}|${yStart}`;
+    const hit = snapshots.get(cacheKey);
+    if (hit && Date.now() - hit.ts < SNAPSHOT_TTL_MS) {
+      // 命中预聚合快照:返回副本,避免调用方误改缓存
+      return new Map(hit.data);
+    }
 
-    const agg = async (fromSeq: number | null, toSeq: number) => {
+    const agg = async (tag: 'cumulative' | 'ytd' | 'range', fromSeq: number | null, toSeq: number) => {
       const conds: string[] = ['v."tenantId" = $1', 'v.status = 2'];
       const params: unknown[] = [tenantId];
       if (fromSeq !== null) {
@@ -83,7 +101,7 @@ export class BalanceService {
       }
       params.push(toSeq);
       conds.push(`(p.year * 12 + p.month) <= $${params.length}`);
-      const sql = `SELECT e."subjectId" AS sid, COALESCE(SUM(e.debit),0) AS d, COALESCE(SUM(e.credit),0) AS c
+      const sql = `/* ${tag} */ SELECT e."subjectId" AS sid, COALESCE(SUM(e.debit),0) AS d, COALESCE(SUM(e.credit),0) AS c
         FROM "VoucherEntry" e
         JOIN "Voucher" v ON v.id = e."voucherId"
         JOIN "Period" p ON p.id = v."periodId"
@@ -96,9 +114,9 @@ export class BalanceService {
     };
 
     const [cumulative, ytd, range] = await Promise.all([
-      agg(null, endSeq),
-      agg(yStart, endSeq),
-      agg(sSeq, endSeq),
+      agg('cumulative', null, endSeq),
+      agg('ytd', yStart, endSeq),
+      agg('range', sSeq, endSeq),
     ]);
 
     const initials = await this.prisma.initialBalance.groupBy({
@@ -133,11 +151,13 @@ export class BalanceService {
       else b.openCredit += n(ini._sum.amount);
     }
     // 期初 = 初始 + 截止(startSeq-1)累计发生
-    const before = await agg(null, sSeq - 1);
-    for (const [sid, v] of before) {
+    // A40:不再单独扫一遍「累计到 startSeq-1」,改由「累计(到 endSeq) - 区间([sSeq,endSeq])」推导,
+    // 结果完全等价,但少一次全表聚合扫描。
+    for (const [sid, v] of cumulative) {
+      const r = range.get(sid);
       const b = touch(sid);
-      b.openDebit += v.d;
-      b.openCredit += v.c;
+      b.openDebit += v.d - (r?.d ?? 0);
+      b.openCredit += v.c - (r?.c ?? 0);
     }
 
     for (const [sid, v] of range) {
@@ -160,7 +180,21 @@ export class BalanceService {
         b.closeCredit = -net;
       }
     }
+    snapshots.set(cacheKey, { ts: Date.now(), data: new Map(result) });
     return result;
+  }
+
+  /** A40:凭证/期初余额变更后按租户失效预聚合快照 */
+  static invalidate(tenantId: number): void {
+    const prefix = `${tenantId}|`;
+    for (const key of [...snapshots.keys()]) {
+      if (key.startsWith(prefix)) snapshots.delete(key);
+    }
+  }
+
+  /** A40:清空全部快照(测试与运维用) */
+  static clearSnapshots(): void {
+    snapshots.clear();
   }
 
   /** 按方向归一化的期末净额:D 科目返回 借-贷,C 科目返回 贷-借 */

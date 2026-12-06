@@ -1,10 +1,12 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { IsArray, IsBoolean, IsInt, IsOptional, IsString, MinLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
 import { readFileSync } from 'fs';
 import { CurrentUser, OpLog, Perm, Public, SessionUser, CurrentTid } from '../../common/decorators';
 import { PrismaService } from '../../prisma.service';
-import { metrics } from '../../common/metrics';
+import { publicHealthPayload, detailHealthPayload } from './health-payload';
+import { renderPrometheus, snapshotMetrics } from '../../common/metrics';
 import { SystemService } from './system.service';
 import { ResponseSentError } from '../../common/excel';
 
@@ -36,7 +38,7 @@ class CreateUserDto {
   tenantIds?: number[];
 }
 
-class UpdateUserDto {
+export class UpdateUserDto {
   @IsOptional()
   @IsString()
   realName?: string;
@@ -47,7 +49,7 @@ class UpdateUserDto {
   @IsString()
   email?: string;
   @IsOptional()
-  @IsInt()
+  @IsIn([0, 1])
   status?: number;
   @IsOptional()
   @IsBoolean()
@@ -91,6 +93,39 @@ class TenantDto {
   startYear!: number;
   @IsInt()
   startMonth!: number;
+}
+
+export class OperationLogsQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  pageSize?: number;
+  @IsOptional()
+  @IsString()
+  username?: string;
+  @IsOptional()
+  @IsString()
+  keyword?: string;
+  @IsOptional()
+  @IsString()
+  from?: string;
+  @IsOptional()
+  @IsString()
+  to?: string;
+  @IsOptional()
+  @IsString()
+  scope?: string;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  tenantId?: number;
 }
 
 @Controller()
@@ -156,8 +191,11 @@ export class SystemController {
   // ===== 操作日志 =====
   @Get('operation-logs')
   @Perm('system:log')
-  logs(@Query() q: { page?: number; pageSize?: number; username?: string; keyword?: string; from?: string; to?: string }) {
-    return this.svc.listLogs(q);
+  logs(
+    @CurrentUser() user: SessionUser,
+    @Query() q: OperationLogsQueryDto,
+  ) {
+    return this.svc.listLogs(q, user);
   }
 
   // ===== 账套 =====
@@ -166,41 +204,36 @@ export class SystemController {
     return this.svc.listMyTenants(user.uid, user.isSuper);
   }
 
-  /** 健康检查:ping 关键端点(无需登录,用于系统状态探测) */
+  /** 健康检查(A33:公开端点最小化 —— 只返回状态与时间戳,不泄露 pid/node/内存/请求量) */
   @Public()
   @Get('health')
   async health() {
+    const dbOk = await this.pingDb()
+    return publicHealthPayload({ dbOk })
+  }
+
+  /** 健康详情(A33:运行细节与指标需要权限,不再从公开端点泄露) */
+  @Perm('system:log')
+  @Get('health/detail')
+  async healthDetail() {
     const t0 = Date.now()
-    // 探活:尝试一次数据库查询
-    let dbOk = false
-    let dbMs = 0
+    const dbOk = await this.pingDb()
+    return detailHealthPayload({ dbOk, dbMs: Date.now() - t0 })
+  }
+
+  /** 指标输出(A38:Prometheus 文本,供采集上报与外部告警) */
+  @Perm('system:log')
+  @Get('metrics')
+  metricsText(): string {
+    return renderPrometheus(snapshotMetrics())
+  }
+
+  private async pingDb(): Promise<boolean> {
     try {
-      const t1 = Date.now()
-      // 用任意轻量查询探活
       await this.prisma.tenant.count({ where: { status: 1 } })
-      dbMs = Date.now() - t1
-      dbOk = true
-    } catch (e) {
-      dbOk = false
-    }
-    return {
-      status: dbOk ? 'ok' : 'degraded',
-      ts: new Date().toISOString(),
-      uptimeSec: Math.round(process.uptime()),
-      db: { ok: dbOk, ms: dbMs },
-      runtime: {
-        pid: process.pid,
-        node: process.version,
-        memMB: Math.round(process.memoryUsage().rss / 1024 / 1024),
-        heapMB: Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
-      },
-      metrics: {
-        requestsTotal: metrics.requestsTotal,
-        requestsSlow: metrics.requestsSlow,
-        inFlight: metrics.inFlight,
-      },
-      totalMs: Date.now() - t0,
-      version: '1.0.0',
+      return true
+    } catch {
+      return false
     }
   }
 

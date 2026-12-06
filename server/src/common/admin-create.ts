@@ -4,7 +4,12 @@
  * 生产环境(NODE_ENV=production)seed 默认跳过演示账号,系统会没有可登录账号。
  * scripts/admin-create.ts 用这里的纯函数解析命令行参数并创建首个管理员。
  * 拆成纯函数便于单测(测试运行器只扫描 src/ 下的 *.test.ts)。
+ *
+ * A31:密码校验统一走 common/password-policy(≥12 位 + 三类字符 + 弱口令黑名单),
+ * 与系统内创建/重置同一套标准。
  */
+
+import { validatePassword, passwordPolicyMessage } from './password-policy'
 
 export interface AdminCreateArgs {
   username: string
@@ -42,8 +47,10 @@ export function parseAdminArgs(argv: string[]): AdminCreateArgs {
     throw new Error('用户名只能包含字母/数字/下划线,长度 2-64')
   }
   const password = requireValue(argv, '--password')
-  if (password.length < 6) {
-    throw new Error('密码至少 6 位(与系统用户管理策略一致)')
+  // A31:与系统内创建/重置共用同一套密码策略
+  const pol = validatePassword(password)
+  if (!pol.ok) {
+    throw new Error(passwordPolicyMessage(pol.errors))
   }
   const realName = requireValue(argv, '--real-name')
   if (!realName.trim()) {
@@ -67,14 +74,9 @@ export function parseAdminArgs(argv: string[]): AdminCreateArgs {
   }
 }
 
-/** 密码强度警告(不阻断创建,只提示) */
-export function passwordWarnings(a: AdminCreateArgs): string[] {
-  const w: string[] = []
-  if (a.password.length < 10) w.push('密码少于 10 位,建议更长')
-  if (!/[A-Za-z]/.test(a.password) || !/\d/.test(a.password)) {
-    w.push('密码建议同时包含字母和数字')
-  }
-  return w
+/** 密码策略校验结果(创建前调用,不通过必须退出;保留导出供测试断言) */
+export function passwordCheck(a: AdminCreateArgs): { ok: boolean; errors: string[] } {
+  return validatePassword(a.password)
 }
 
 /** 用法说明(scripts/admin-create.ts 的 --help 与错误提示共用) */
@@ -83,7 +85,7 @@ export function adminCreateUsage(): string {
     '用法: pnpm exec tsx scripts/admin-create.ts --username <用户名> --password <密码> --real-name <姓名> [--tenant <账套id>] [--reset-password]',
     '',
     '  --username        必填,字母/数字/下划线,2-64 位',
-    '  --password        必填,至少 6 位(建议 10 位以上且含字母+数字)',
+    '  --password        必填,≥12 位且含大写/小写/数字/符号中至少三类',
     '  --real-name       必填,显示姓名',
     '  --tenant          可选,同时把账号关联到指定账套',
     '  --reset-password  可选,账号已存在时重置其密码与姓名(不改动角色/超管标记/状态)',

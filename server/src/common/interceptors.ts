@@ -1,4 +1,5 @@
 import { ArgumentsHost, CallHandler, Catch, ExceptionFilter, HttpException, HttpStatus, Injectable, ExecutionContext, NestInterceptor } from '@nestjs/common';
+import { multerLimitMessage, ATTACHMENT_MAX_BYTES, IMPORT_MAX_BYTES } from './upload-limits';
 import { Reflector } from '@nestjs/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
 import type { Response, Request } from 'express';
@@ -46,6 +47,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const res = ctx.getResponse<Response>();
+    const req = ctx.getRequest<Request>();
     // ⚠️ 关键: Controller 已直接 res.end(如 Excel 导出),不能再 res.json
     // 跳过 (否则抛 ERR_HTTP_HEADERS_SENT,导致整个请求挂死)
     if ((exception as any)?.__skipFilter || res.headersSent) {
@@ -57,10 +59,23 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message: process.env.NODE_ENV !== 'production' ? String((exception as Error)?.message ?? exception) : '系统内部错误',
       data: null,
     };
-    if (exception instanceof HttpException) {
+    // A10:Multer 层错误(超大文件/非法类型)保留 HTTP 状态并覆盖为中文提示
+    const multerCode = (exception as { code?: string })?.code;
+    if (typeof multerCode === 'string' && multerCode.startsWith('LIMIT_')) {
+      status = multerCode === 'LIMIT_FILE_SIZE' ? HttpStatus.PAYLOAD_TOO_LARGE : HttpStatus.BAD_REQUEST;
+      payload = { code: status * 100, message: multerLimitMessage(multerCode, uploadMaxBytes(req)), data: null };
+    } else if (exception instanceof HttpException) {
       status = exception.getStatus();
       const body = exception.getResponse();
-      if (typeof body === 'string') {
+      const message = exceptionMessage(body, exception.message);
+      const multerHttpCode = multerCodeFromMessage(message);
+      if (multerHttpCode) {
+        payload = {
+          code: status * 100,
+          message: multerLimitMessage(multerHttpCode, uploadMaxBytes(req)),
+          data: null,
+        };
+      } else if (typeof body === 'string') {
         payload = { code: status * 100, message: body, data: null };
       } else if (body && typeof body === 'object') {
         const b = body as Record<string, unknown>;
@@ -78,6 +93,35 @@ export class AllExceptionsFilter implements ExceptionFilter {
       console.error('[API ERROR]', exception);
     }
   }
+}
+
+function uploadMaxBytes(req: Request): number {
+  const path = (req.originalUrl || req.path || '').split('?')[0];
+  return path.endsWith('/vouchers/import') ? IMPORT_MAX_BYTES : ATTACHMENT_MAX_BYTES;
+}
+
+function exceptionMessage(body: unknown, fallback: string): string {
+  if (typeof body === 'string') return body;
+  if (body && typeof body === 'object') {
+    const message = (body as Record<string, unknown>).message;
+    if (typeof message === 'string') return message;
+    if (Array.isArray(message)) return message.join(';');
+  }
+  return fallback;
+}
+
+function multerCodeFromMessage(message: string): string | null {
+  const codes: Record<string, string> = {
+    'File too large': 'LIMIT_FILE_SIZE',
+    'Too many files': 'LIMIT_FILE_COUNT',
+    'Too many parts': 'LIMIT_PART_COUNT',
+    'Field name too long': 'LIMIT_FIELD_KEY',
+    'Field value too long': 'LIMIT_FIELD_VALUE',
+    'Too many fields': 'LIMIT_FIELD_COUNT',
+    'Unexpected field': 'LIMIT_UNEXPECTED_FILE',
+    'Field name missing': 'MISSING_FIELD_NAME',
+  };
+  return codes[message] ?? null;
 }
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -98,7 +142,7 @@ export class OperationLogInterceptor implements NestInterceptor {
     if (!prisma || !reflector) return next.handle();
 
     const http = ctx.switchToHttp();
-    const req = http.getRequest<Request & { user?: { uid: number; username: string } }>();
+    const req = http.getRequest<Request & { user?: { uid: number; username: string; tid?: number | null } }>();
     const method = req.method.toUpperCase();
     if (!MUTATING.has(method)) return next.handle();
 
@@ -112,6 +156,8 @@ export class OperationLogInterceptor implements NestInterceptor {
               data: {
                 userId: user?.uid ?? null,
                 username: user?.username ?? null,
+                // A1:记录操作发生的账套,供日志按账套隔离与审计
+                tenantId: user?.tid ?? null,
                 action: desc || `${method}`,
                 method,
                 path: (req.originalUrl || req.path || '').split('?')[0],

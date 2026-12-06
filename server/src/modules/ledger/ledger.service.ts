@@ -96,7 +96,10 @@ export class LedgerService {
           };
         });
       if (data.length > 0) await tx.initialBalance.createMany({ data });
+    
     });
+    // A40:期初余额变更会改变所有科目期初,失效该租户的预聚合快照
+    BalanceService.invalidate(tenantId);
 
     // 同步更新银行账户期初(若存在对应账户)
     return { saved: items.filter((i) => i.amount !== 0).length };

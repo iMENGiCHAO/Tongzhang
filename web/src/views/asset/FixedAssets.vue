@@ -40,7 +40,7 @@
           clearable
           :prefix-icon="Search"
           style="width: 240px"
-          @keyup.enter="search"
+          @keydown.enter="search"
           @clear="search"
         />
         <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 140px">

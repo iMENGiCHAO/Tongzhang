@@ -55,7 +55,7 @@ function makeHarness(users: Record<number, Record<string, unknown>> = {}, links?
 test('非超管创建用户不得赋予 isSuper(防提权)', async () => {
   const { svc, calls } = makeHarness()
   await assert.rejects(
-    svc.createUser({ username: 'hacker', password: '123456', realName: '越权者', isSuper: true }, TENANT_ADMIN),
+    svc.createUser({ username: 'hacker', password: 'Str0ng#Pass2026', realName: '越权者', isSuper: true }, TENANT_ADMIN),
     ForbiddenException,
   )
   assert.equal(calls.userCreate.length, 0, '被拒绝的请求不得写入用户表')
@@ -76,7 +76,7 @@ test('非超管更新不得降级超管账号(isSuper 被剥离)', async () => {
 
 test('超管创建用户可设置 isSuper', async () => {
   const { svc, calls } = makeHarness()
-  await svc.createUser({ username: 'boss', password: '123456', realName: '新超管', isSuper: true }, SUPER)
+  await svc.createUser({ username: 'boss', password: 'Str0ng#Pass2026', realName: '新超管', isSuper: true }, SUPER)
   assert.equal(calls.userCreate[0].isSuper, true)
 })
 
@@ -90,7 +90,7 @@ test('超管更新用户仍可赋予 isSuper', async () => {
 
 test('非超管创建普通用户仍可用(isSuper 默认 false)', async () => {
   const { svc, calls } = makeHarness()
-  const u: any = await svc.createUser({ username: 'clerk', password: '123456', realName: '普通用户' }, TENANT_ADMIN)
+  const u: any = await svc.createUser({ username: 'clerk', password: 'Str0ng#Pass2026', realName: '普通用户' }, TENANT_ADMIN)
   assert.equal(u.id, 99)
   assert.equal(calls.userCreate[0].isSuper, false)
 })
@@ -105,20 +105,20 @@ test('非超管更新普通用户其他字段仍可用', async () => {
 
 test('非超管不能重置超管密码', async () => {
   const { svc, calls } = makeHarness({ 1: { id: 1, username: 'admin', isSuper: true } })
-  await assert.rejects(svc.resetPassword(1, '654321', TENANT_ADMIN), ForbiddenException)
+  await assert.rejects(svc.resetPassword(1, 'N3w#Pass#2026', TENANT_ADMIN), ForbiddenException)
   assert.equal(calls.userUpdate.length, 0, '被拒绝的重置不得改写密码')
 })
 
 test('非超管可重置普通用户密码(原有功能)', async () => {
   const { svc, calls } = makeHarness({ 3: { id: 3, isSuper: false } })
-  const res = await svc.resetPassword(3, '654321', TENANT_ADMIN)
+  const res = await svc.resetPassword(3, 'N3w#Pass#2026', TENANT_ADMIN)
   assert.deepEqual(res, { ok: true })
-  assert.equal(bcrypt.compareSync('654321', calls.userUpdate[0].data.passwordHash as string), true)
+  assert.equal(bcrypt.compareSync('N3w#Pass#2026', calls.userUpdate[0].data.passwordHash as string), true)
 })
 
 test('超管可重置任意用户密码', async () => {
   const { svc, calls } = makeHarness({ 3: { id: 3, isSuper: false } })
-  const res = await svc.resetPassword(3, '654321', SUPER)
+  const res = await svc.resetPassword(3, 'N3w#Pass#2026', SUPER)
   assert.deepEqual(res, { ok: true })
   assert.equal(calls.userUpdate.length, 1)
 })
@@ -133,10 +133,10 @@ test('控制器将当前登录人传入用户写操作(权限判定依据)', asy
     resetPassword: async (_i: number, _p: string, actor: SessionUser) => { captured.reset = actor; return {} },
   }
   const ctl = new SystemController(fakeSvc, {} as any)
-  const dto: any = { username: 'x', password: '123456', realName: 'x' }
+  const dto: any = { username: 'x', password: 'Str0ng#Pass2026', realName: 'x' }
   await ctl.createUser(TENANT_ADMIN, dto)
   await ctl.updateUser(3, { realName: 'y' } as any, TENANT_ADMIN)
-  await ctl.resetPassword(3, { password: '654321' }, TENANT_ADMIN)
+  await ctl.resetPassword(3, { password: 'N3w#Pass#2026' }, TENANT_ADMIN)
   assert.equal(captured.create?.uid, 2)
   assert.equal(captured.update?.uid, 2)
   assert.equal(captured.reset?.uid, 2)
@@ -165,7 +165,7 @@ test('非超管不能重置其他账套用户密码', async () => {
     { 7: [2] },
   )
   await assert.rejects(
-    svc.resetPassword(7, 'NewPass@123', TENANT_ADMIN),
+    svc.resetPassword(7, 'N3w#Pass#2026', TENANT_ADMIN),
     ForbiddenException,
   )
   assert.equal(calls.userUpdate.length, 0, '跨账套重置不得写入')
@@ -173,6 +173,6 @@ test('非超管不能重置其他账套用户密码', async () => {
 
 test('非超管可重置本账套用户密码(归属校验后仍可用)', async () => {
   const { svc } = makeHarness({ 3: { id: 3, isSuper: false } }, { 3: [1] })
-  const r = await svc.resetPassword(3, 'NewPass@123', TENANT_ADMIN)
+  const r = await svc.resetPassword(3, 'N3w#Pass#2026', TENANT_ADMIN)
   assert.equal(r.ok, true)
 })

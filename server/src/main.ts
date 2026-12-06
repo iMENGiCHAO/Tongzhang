@@ -4,18 +4,22 @@ import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { AppModule } from './app.module';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { attachAuthGuardDeps } from './common/guards';
 import { attachOpLogDeps } from './common/interceptors';
 import { PrismaService } from './prisma.service';
-import { resolveJwtExpiresIn, resolveJwtSecret } from './common/jwt-config';
+import { resolveJwtRuntimeConfig, resolveJwtSecret } from './common/jwt-config';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { logger: ['error', 'warn', 'log'] });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn', 'log'] });
+
+  // A29:仅信任一层反向代理。Express 会据此从代理链右侧选择可信地址并写入 req.ip。
+  app.set('trust proxy', 1);
 
   // 生产硬化:JWT 密钥强度校验(与 app.module 同一份逻辑,避免两处实现漂移)
   // 生产环境密钥不合规 → 抛错拒绝启动;非生产 → 改用一次性随机密钥
   resolveJwtSecret();
-  resolveJwtExpiresIn();
+  resolveJwtRuntimeConfig();
 
   // 关键:绕过 tsx 运行时的 constructor 依赖注入失效问题,
   // 在 app.listen() 之前显式把 JwtService / Reflector / PrismaService
@@ -33,6 +37,19 @@ async function bootstrap() {
   // 令牌黑名单:启动时从数据库加载未过期吊销记录(重启后已注销 token 仍失效)
   const { TokenBlacklist } = await import('./common/token-blacklist');
   await TokenBlacklist.init(app.get(PrismaService, { strict: false }));
+
+  // A8:用户态缓存(禁用用户 30s 内踢下线;管理员操作后 invalidate 立即生效)
+  const { UserStateCache } = await import('./common/user-state');
+  UserStateCache.init(app.get(PrismaService, { strict: false }));
+
+  // A30:清理已过期的刷新会话(表会随每次轮换新增记录),并按小时定期清理
+  const { pruneRefreshSessions } = await import('./common/refresh-session');
+  const prismaForPrune = app.get(PrismaService, { strict: false });
+  await pruneRefreshSessions(prismaForPrune);
+  const pruneTimer = setInterval(() => {
+    void pruneRefreshSessions(prismaForPrune);
+  }, 60 * 60 * 1000);
+  pruneTimer.unref?.();
 
   // 结构化访问日志:一行 JSON(method/path/status/耗时;>1s 标 slow;health 静默)
   const { metrics } = await import('./common/metrics');

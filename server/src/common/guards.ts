@@ -1,10 +1,11 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException, ForbiddenException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, UnauthorizedException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
 import { ERR } from './errors';
 import { IS_PUBLIC_KEY, PERM_KEY, SessionUser } from './decorators';
 import { TokenBlacklist } from './token-blacklist';
+import { UserStateCache } from './user-state';
 
 /**
  * 关键设计:tsx 运行时的 constructor 依赖注入(基于 reflect-metadata)存在不稳定性,
@@ -46,9 +47,30 @@ export class JwtAuthGuard implements CanActivate {
       if (jti && TokenBlacklist.isRevoked(jti)) {
         throw new Error('token revoked');
       }
+      // A8:实时校验用户态(30s 缓存)。禁用用户立即踢下线;
+      // 权限和超管身份都用缓存里的最新值覆盖 token 快照。
+      // 查库失败必须 fail-closed;用户不存在与查询异常分别返回 401/503。
+      const uid = (payload as { uid?: number }).uid;
+      if (typeof uid === 'number') {
+        let st;
+        try {
+          st = await UserStateCache.get(uid);
+        } catch {
+          throw new ServiceUnavailableException('用户状态暂时不可用,请稍后重试');
+        }
+        if (st === null) {
+          throw new UnauthorizedException({ code: ERR.UNAUTHORIZED, message: '账号不存在或已被删除', data: null });
+        }
+        if (st.status !== 1) {
+          throw new UnauthorizedException({ code: ERR.UNAUTHORIZED, message: '账号已被禁用,请联系管理员', data: null });
+        }
+        (payload as SessionUser).perms = st.perms;
+        (payload as SessionUser).isSuper = st.isSuper;
+      }
       req.user = payload as SessionUser;
       return true;
-    } catch {
+    } catch (e) {
+      if (e instanceof UnauthorizedException || e instanceof ServiceUnavailableException) throw e;
       throw new UnauthorizedException({ code: ERR.UNAUTHORIZED, message: '登录已过期,请重新登录', data: null });
     }
   }

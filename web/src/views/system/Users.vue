@@ -26,7 +26,7 @@
               clearable
               :prefix-icon="Search"
               style="width: 240px"
-              @keyup.enter="searchUsers"
+              @keydown.enter="searchUsers"
             />
             <el-button type="primary" :icon="Search" @click="searchUsers">查询</el-button>
             <el-button :icon="RefreshLeft" @click="resetUserQuery">重置</el-button>
@@ -191,7 +191,7 @@
           </el-col>
           <el-col v-if="!editing" :span="12">
             <el-form-item label="初始密码" prop="password">
-              <el-input v-model="form.password" type="password" show-password autocomplete="new-password" placeholder="至少6位" />
+              <el-input v-model="form.password" type="password" show-password autocomplete="new-password" placeholder="至少12位,含大小写/数字/符号三类" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -295,6 +295,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import { validatePassword } from '@/utils/password-policy'
 import {
   roleList,
   tenantAllList,
@@ -401,7 +402,13 @@ const rules = computed<FormRules>(() => ({
     ? []
     : [
         { required: true, message: '请输入初始密码', trigger: 'blur' },
-        { min: 6, message: '密码至少6位', trigger: 'blur' },
+        {
+          validator: (_r, value, cb) => {
+            const result = validatePassword(value)
+            cb(result.ok ? undefined : new Error(result.errors.join(';')))
+          },
+          trigger: 'blur',
+        },
       ],
   realName: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
 }))
@@ -486,8 +493,11 @@ async function resetPwd(row: any) {
     const res = await ElMessageBox.prompt(`请为用户「${row.username}」设置新密码`, '重置密码', {
       type: 'warning',
       inputType: 'password',
-      inputPlaceholder: '至少6位',
-      inputValidator: (v: string) => (!v || v.length < 6 ? '密码至少6位' : true),
+      inputPlaceholder: '至少12位,含大小写/数字/符号三类',
+      inputValidator: (v: string) => {
+        const result = validatePassword(v)
+        return result.ok ? true : result.errors.join(';')
+      },
     })
     pwd = res.value
   } catch {

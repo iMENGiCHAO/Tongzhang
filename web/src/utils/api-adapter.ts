@@ -14,6 +14,7 @@
  *   - 报销: { status,statusName,... } (透传,后端字段对齐)
  */
 import { fmtDate, fmtDateTime } from './format'
+import { formatLogDetail, formatLogDetailLine } from './log-detail'
 
 // ==================== 工具 ====================
 function pickNumber(v: any, d = 0): number {
@@ -349,7 +350,9 @@ export function adaptInvoice(inv: any): any {
     total: pickNumber(inv.total),
     status: pickNumber(inv.status),
     statusName: INVOICE_STATUS_NAMES[pickNumber(inv.status)] || '未知',
-    partner: inv.partner?.name || '-',
+    // A18: 保留后端原字段名(partner 是 { code, name } 对象),派生字段另起名
+    partner: inv.partner ?? null,
+    partnerName: pickStr(inv.partner?.name, '-'),
     itemName: pickStr(inv.itemName, '-'),
     voucher: inv.voucher ? { id: inv.voucher.id, word: inv.voucher.word, no: inv.voucher.no } : null,
   }
@@ -360,13 +363,36 @@ export function adaptInvoiceList(d: any): any {
   return { list, total: pickNumber(d?.total, list.length) }
 }
 
-// VAT 汇总: 后端可能有 { output, input, payable } 或 { outputTax, inputTax, payableTax }
+// VAT 汇总(A16/A18): 保留后端原字段名 salesAmount/salesTax/purchaseAmount/purchaseTax/payableVat,
+// 派生字段另起名(outputTax/inputTax/netPayableVat),避免与后端字段混淆。
 export function adaptVatSummary(d: any): any {
-  if (!d) return { output: 0, input: 0, payable: 0 }
+  if (!d) {
+    return {
+      year: 0,
+      salesAmount: 0,
+      salesTax: 0,
+      purchaseAmount: 0,
+      purchaseTax: 0,
+      payableVat: 0,
+      outputTax: 0,
+      inputTax: 0,
+      netPayableVat: 0,
+    }
+  }
+  const salesTax = pickNumber(d.salesTax ?? d.outputTax ?? d.output)
+  const purchaseTax = pickNumber(d.purchaseTax ?? d.inputTax ?? d.input)
+  const payableVat = pickNumber(d.payableVat ?? d.payableTax ?? d.payable ?? d.net)
   return {
-    output: pickNumber(d.output ?? d.outputTax ?? d.salesTax),
-    input: pickNumber(d.input ?? d.inputTax ?? d.purchaseTax),
-    payable: pickNumber(d.payable ?? d.payableTax ?? d.net),
+    year: pickNumber(d.year),
+    salesAmount: pickNumber(d.salesAmount),
+    salesTax,
+    purchaseAmount: pickNumber(d.purchaseAmount),
+    purchaseTax,
+    payableVat,
+    // 派生字段(另起名)
+    outputTax: salesTax,
+    inputTax: purchaseTax,
+    netPayableVat: payableVat,
   }
 }
 
@@ -701,13 +727,24 @@ export function adaptLog(l: any): any {
     path: pickStr(l.path, '-'),
     targetId: l.targetId ?? null,
     ip: pickStr(l.ip, '-'),
-    detail: l.detail || null,
+    // A5/A18: detail 保留后端原字段(可能是 JSON 对象),可读文本另起名
+    detail: l.detail ?? null,
+    detailText: formatLogDetail(l.detail),
+    detailTextLine: formatLogDetailLine(l.detail),
   }
 }
 
 export function adaptLogList(d: any): any {
   const list = Array.isArray(d?.list) ? d.list.map(adaptLog) : Array.isArray(d) ? d.map(adaptLog) : []
   return { list, total: pickNumber(d?.total, list.length) }
+}
+
+/** 当前账套参数(A17): 读取后端真实值,不再二次解包 */
+export function adaptTenantParams(d: any): { gmExpenseThreshold: number; defaultTaxRate: number } {
+  return {
+    gmExpenseThreshold: pickNumber(d?.gmExpenseThreshold, 5000),
+    defaultTaxRate: pickNumber(d?.defaultTaxRate, 0.13),
+  }
 }
 
 export function adaptTenant(t: any): any {
@@ -776,6 +813,7 @@ export const Adapters = {
   userList: adaptUserList,
   roleList: adaptRoleList,
   logList: adaptLogList,
+  tenantParams: adaptTenantParams,
   tenantList: adaptTenantList,
   backupList: adaptBackupList,
 }

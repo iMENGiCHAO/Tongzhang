@@ -16,6 +16,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { ATTACHMENT_MAX_BYTES, IMPORT_MAX_BYTES, attachmentFileFilter, importFileFilter } from '../../common/upload-limits';
 import type { Response } from 'express';
 import { createAttachmentStore, AttachmentStore } from '../../common/attachment-store';
 import { IsArray, IsBoolean, IsInt, IsOptional, IsString } from 'class-validator';
@@ -227,7 +228,8 @@ export class LedgerController {
 
   /** 凭证 Excel 批量导入(列:日期|摘要|科目编码|借方金额|贷方金额;连续相同日期合为一张) */
   @Post('vouchers/import')
-  @UseInterceptors(FileInterceptor('file'))
+  // A10:Multer 层限制大小与类型
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: IMPORT_MAX_BYTES, files: 1 }, fileFilter: importFileFilter }))
   @Perm('voucher:create')
   @OpLog('凭证批量导入')
   async importVouchers(
@@ -236,7 +238,6 @@ export class LedgerController {
     @UploadedFile() file?: Express.Multer.File,
   ) {
     if (!file) throw new BadRequestException('未收到文件');
-    if (file.size > 5 * 1024 * 1024) throw new BadRequestException('导入文件不能超过 5MB');
     const ExcelJS = (await import('exceljs')).default;
     const wb = new ExcelJS.Workbook();
     try {
@@ -410,7 +411,8 @@ export class LedgerController {
 
   // ==================== 附件 ====================
   @Post('vouchers/:id/attachments')
-  @UseInterceptors(FileInterceptor('file'))
+  // A10:Multer 层限制大小与类型,超大文件不进入内存
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: ATTACHMENT_MAX_BYTES, files: 1 }, fileFilter: attachmentFileFilter }))
   @Perm('voucher:create')
   @OpLog('上传凭证附件')
   async uploadAttachment(
@@ -420,9 +422,6 @@ export class LedgerController {
     @UploadedFile() file?: Express.Multer.File,
   ) {
     if (!file) throw new BadRequestException('未收到文件');
-    const allowed = ['image/jpeg', 'image/png', 'application/pdf'];
-    if (!allowed.includes(file.mimetype)) throw new BadRequestException('仅支持 jpg/png/pdf 附件');
-    if (file.size > 10 * 1024 * 1024) throw new BadRequestException('附件不能超过10MB');
     const voucher = await this.prisma.voucher.findFirst({ where: { id, tenantId }, select: { id: true } });
     if (!voucher) throw new NotFoundException('凭证不存在');
     const attCount = await this.prisma.attachment.count({ where: { ownerType: 'voucher', ownerId: id } });
