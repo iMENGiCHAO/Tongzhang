@@ -17,6 +17,42 @@ const COMMON_WEAK = new Set([
   '123qwe', '1qaz2wsx', 'abcd1234', 'q1w2e3r4', 'test1234', 'test12345',
 ])
 
+/** 黑名单项去掉末尾数字后作为词根,用于拦截 password2026 / admin123 等后缀变体。 */
+const COMMON_WEAK_ROOTS = new Set(
+  [...COMMON_WEAK].map((item) => item.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/[0-9]+$/, '')).filter(Boolean),
+)
+
+/** 符号替身只按指定字母归一化;1 可代表 l 或 i。 */
+function normalizeLeetStem(value: string): string[] {
+  const normalized = value.toLowerCase()
+    .replace(/[@]/g, 'a')
+    .replace(/[$]/g, 's')
+    .replace(/0/g, 'o')
+    .replace(/3/g, 'e')
+    .replace(/4/g, 'a')
+    .replace(/5/g, 's')
+    .replace(/7/g, 't')
+    .replace(/1/g, 'l')
+  return normalized === value.toLowerCase() ? [normalized] : [normalized, normalized.replace(/l/g, 'i')]
+}
+
+/** 只归一化词根里的 leet 替身,末尾数字保留为后缀。 */
+function leetRootVariants(value: string): string[] {
+  const lower = value.toLowerCase()
+  const match = lower.match(/^(.*?)(\d+)$/)
+  const stem = match?.[1] ?? lower
+  const suffix = match?.[2] ?? ''
+  return normalizeLeetStem(stem).map((variant) => variant + suffix)
+}
+
+/** 候选去掉符号后的词根;仅允许在完整词根上做 leet 归一化,避免生成伪前缀。 */
+function normalizedBareRoots(value: string): string[] {
+  const lower = value.toLowerCase()
+  const symbolNormalized = lower.replace(/[@]/g, 'a').replace(/[$]/g, 's')
+  const bare = symbolNormalized.replace(/[^a-z0-9]/g, '')
+  return leetRootVariants(bare)
+}
+
 export interface PasswordPolicyResult {
   ok: boolean
   errors: string[]
@@ -34,8 +70,13 @@ export function validatePassword(pw: unknown): PasswordPolicyResult {
   if (classes < 3) {
     errors.push('密码需包含大写字母、小写字母、数字、符号中的至少三类')
   }
-  const bare = pw.toLowerCase().replace(/[^a-z0-9]/g, '')
-  if (COMMON_WEAK.has(pw.toLowerCase()) || COMMON_WEAK.has(bare)) {
+  const lower = pw.toLowerCase()
+  const bare = lower.replace(/[^a-z0-9]/g, '')
+  const normalizedVariants = normalizedBareRoots(pw)
+  const matchesWeak = COMMON_WEAK.has(lower) || COMMON_WEAK.has(bare) || normalizedVariants.some((candidate) =>
+    COMMON_WEAK.has(candidate) || COMMON_WEAK_ROOTS.has(candidate.replace(/[0-9]+$/, '')),
+  )
+  if (matchesWeak) {
     errors.push('密码过于常见,请更换为不易猜测的口令')
   }
   return { ok: errors.length === 0, errors }

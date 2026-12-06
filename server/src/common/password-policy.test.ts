@@ -20,6 +20,15 @@ test('A31:常见弱口令黑名单拦截(即使满足长度与类别)', () => {
   assert.ok(r.errors.some((e) => e.includes('常见')))
 })
 
+test('A31:M2 leetspeak 与数字后缀变体不能绕过弱口令黑名单', () => {
+  const weakPasswords = ['P@ssw0rd!2026', 'Passw0rd!2026', 'Qwerty123456!', 'admin123!']
+  for (const password of weakPasswords) {
+    const r = validatePassword(password)
+    assert.equal(r.ok, false, `${password} 必须被拒绝`)
+    assert.ok(r.errors.some((e) => e.includes('常见')), `${password} 必须命中弱口令提示`)
+  }
+})
+
 test('A31:强密码通过', () => {
   assert.equal(validatePassword('Xk9#mQ2vLp7!').ok, true)
   assert.equal(validatePassword('Tz-Finance#2026').ok, true)

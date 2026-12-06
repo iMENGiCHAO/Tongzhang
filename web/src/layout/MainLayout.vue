@@ -195,7 +195,7 @@
           <el-input v-model="pwdForm.oldPassword" type="password" show-password autocomplete="off" />
         </el-form-item>
         <el-form-item label="新密码" prop="newPassword">
-          <el-input v-model="pwdForm.newPassword" type="password" show-password autocomplete="off" placeholder="至少6位" />
+          <el-input v-model="pwdForm.newPassword" type="password" show-password autocomplete="off" placeholder="至少12位,含大小写/数字/符号三类" />
         </el-form-item>
         <el-form-item label="确认密码" prop="confirm">
           <el-input v-model="pwdForm.confirm" type="password" show-password autocomplete="off" />
@@ -222,6 +222,7 @@ import {
 import { useAuthStore } from '@/stores/auth'
 import { changePassword, switchTenant } from '@/api/modules'
 import ThemeToggle from '@/components/ThemeToggle.vue'
+import { validatePassword } from '@/utils/password-policy'
 
 const route = useRoute()
 const router = useRouter()
@@ -415,7 +416,13 @@ const pwdRules: FormRules = {
   oldPassword: [{ required: true, message: '请输入原密码', trigger: 'blur' }],
   newPassword: [
     { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 6, message: '至少6位', trigger: 'blur' },
+    {
+      validator: (_r, value, cb) => {
+        const result = validatePassword(value)
+        cb(result.ok ? undefined : new Error(result.errors.join(';')))
+      },
+      trigger: 'blur',
+    },
   ],
   confirm: [
     { required: true, message: '请再次输入新密码', trigger: 'blur' },

@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { IsArray, IsBoolean, IsInt, IsOptional, IsString, MinLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
 import { readFileSync } from 'fs';
 import { CurrentUser, OpLog, Perm, Public, SessionUser, CurrentTid } from '../../common/decorators';
 import { PrismaService } from '../../prisma.service';
@@ -37,7 +38,7 @@ class CreateUserDto {
   tenantIds?: number[];
 }
 
-class UpdateUserDto {
+export class UpdateUserDto {
   @IsOptional()
   @IsString()
   realName?: string;
@@ -48,7 +49,7 @@ class UpdateUserDto {
   @IsString()
   email?: string;
   @IsOptional()
-  @IsInt()
+  @IsIn([0, 1])
   status?: number;
   @IsOptional()
   @IsBoolean()
@@ -92,6 +93,39 @@ class TenantDto {
   startYear!: number;
   @IsInt()
   startMonth!: number;
+}
+
+export class OperationLogsQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  pageSize?: number;
+  @IsOptional()
+  @IsString()
+  username?: string;
+  @IsOptional()
+  @IsString()
+  keyword?: string;
+  @IsOptional()
+  @IsString()
+  from?: string;
+  @IsOptional()
+  @IsString()
+  to?: string;
+  @IsOptional()
+  @IsString()
+  scope?: string;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  tenantId?: number;
 }
 
 @Controller()
@@ -159,7 +193,7 @@ export class SystemController {
   @Perm('system:log')
   logs(
     @CurrentUser() user: SessionUser,
-    @Query() q: { page?: number; pageSize?: number; username?: string; keyword?: string; from?: string; to?: string; scope?: string; tenantId?: number },
+    @Query() q: OperationLogsQueryDto,
   ) {
     return this.svc.listLogs(q, user);
   }

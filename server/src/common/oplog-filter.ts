@@ -22,7 +22,17 @@ export interface LogQuery {
   /** 超管专用:all = 不限账套 */
   scope?: string
   /** 超管专用:指定账套 id */
-  tenantId?: number
+  tenantId?: number | string
+}
+
+/** 严格解析账套 id:只接受正整数字符串或整数,拒绝 abc/-1/小数。 */
+function parseTenantId(value: unknown): number | undefined {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value >= 1 ? value : undefined
+  }
+  if (typeof value !== 'string' || !/^[1-9][0-9]*$/.test(value)) return undefined
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : undefined
 }
 
 export function buildLogWhere(q: LogQuery, actor: LogActor): Record<string, unknown> {
@@ -37,10 +47,10 @@ export function buildLogWhere(q: LogQuery, actor: LogActor): Record<string, unkn
   if (actor.isSuper) {
     if (q.scope === 'all') {
       // 全局视图:不按账套过滤
-    } else if (typeof q.tenantId === 'number' && Number.isFinite(q.tenantId)) {
-      where.tenantId = q.tenantId
     } else {
-      where.tenantId = actor.tid
+      const tenantId = parseTenantId(q.tenantId)
+      if (tenantId !== undefined) where.tenantId = tenantId
+      else where.tenantId = actor.tid
     }
   } else {
     where.tenantId = actor.tid
