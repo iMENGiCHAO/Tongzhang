@@ -67,3 +67,29 @@ export function resolveJwtExpiresIn(env: NodeJS.ProcessEnv = process.env): strin
   }
   return raw;
 }
+/**
+ * 解析 refresh token 过期时间
+ * @default 3d
+ * @throws 非法值时抛错,阻止服务启动
+ */
+export function resolveJwtRefreshExpiresIn(env: NodeJS.ProcessEnv = process.env): string {
+  const raw = env.JWT_REFRESH_EXPIRES_IN;
+  if (raw === undefined) return '3d';
+  if (!DURATION_RE.test(raw)) {
+    throw new Error(
+      `JWT_REFRESH_EXPIRES_IN 非法值 "${raw}",应为形如 30s / 15m / 2h / 7d 的时长字符串。`,
+    );
+  }
+  return raw;
+}
+
+/** 启动时一次性校验 access/refresh token 的过期时间配置 */
+export function resolveJwtRuntimeConfig(env: NodeJS.ProcessEnv = process.env): {
+  accessExpiresIn: string;
+  refreshExpiresIn: string;
+} {
+  return {
+    accessExpiresIn: resolveJwtExpiresIn(env),
+    refreshExpiresIn: resolveJwtRefreshExpiresIn(env),
+  };
+}

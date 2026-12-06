@@ -8,7 +8,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { attachAuthGuardDeps } from './common/guards';
 import { attachOpLogDeps } from './common/interceptors';
 import { PrismaService } from './prisma.service';
-import { resolveJwtExpiresIn, resolveJwtSecret } from './common/jwt-config';
+import { resolveJwtRuntimeConfig, resolveJwtSecret } from './common/jwt-config';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn', 'log'] });
@@ -19,7 +19,7 @@ async function bootstrap() {
   // 生产硬化:JWT 密钥强度校验(与 app.module 同一份逻辑,避免两处实现漂移)
   // 生产环境密钥不合规 → 抛错拒绝启动;非生产 → 改用一次性随机密钥
   resolveJwtSecret();
-  resolveJwtExpiresIn();
+  resolveJwtRuntimeConfig();
 
   // 关键:绕过 tsx 运行时的 constructor 依赖注入失效问题,
   // 在 app.listen() 之前显式把 JwtService / Reflector / PrismaService
