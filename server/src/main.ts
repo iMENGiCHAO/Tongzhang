@@ -12,6 +12,9 @@ import { resolveJwtExpiresIn, resolveJwtSecret } from './common/jwt-config';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { logger: ['error', 'warn', 'log'] });
 
+  // A29:仅信任一层反向代理。Express 会据此从代理链右侧选择可信地址并写入 req.ip。
+  app.set('trust proxy', 1);
+
   // 生产硬化:JWT 密钥强度校验(与 app.module 同一份逻辑,避免两处实现漂移)
   // 生产环境密钥不合规 → 抛错拒绝启动;非生产 → 改用一次性随机密钥
   resolveJwtSecret();

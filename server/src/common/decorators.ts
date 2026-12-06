@@ -35,8 +35,12 @@ export const CurrentTid = createParamDecorator((_data: unknown, ctx: ExecutionCo
   return tid;
 });
 
+/**
+ * 客户端 IP 统一入口。
+ *
+ * Express 在 `trust proxy = 1` 时会按代理链从右向左选择可信地址,结果写入 req.ip;
+ * 禁止自行解析 X-Forwarded-For 首段,否则客户端可伪造首段绕过限流与污染审计日志。
+ */
 export function getIp(req: Request): string {
-  const xff = req.headers['x-forwarded-for'];
-  if (typeof xff === 'string' && xff.length > 0) return xff.split(',')[0].trim();
-  return req.ip || '';
+  return req.ip || req.socket?.remoteAddress || 'unknown';
 }
