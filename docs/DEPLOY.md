@@ -55,7 +55,7 @@ bash scripts/start-prod.sh
 # 后端(放 :3100,推荐 systemd / PM2)
 cd server
 pnpm install --prod
-pnpm exec prisma db push
+pnpm exec prisma migrate deploy   # A3/A24:生产一律用 migrate deploy
 pnpm run build
 
 # 创建首个管理员账号(生产模式 seed 不建演示账号,必须手动建号)
