@@ -1,3 +1,6 @@
+// ⚠️ 必须最先执行:在 PrismaService 等模块构造函数运行前加载 .env,
+// 否则 .env 里的 DATABASE_URL / DB_POOL_SIZE 读不到,连接池配置静默失效。
+import './env-bootstrap';
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { BadRequestException, ValidationPipe } from '@nestjs/common';

@@ -14,7 +14,8 @@ function makePrisma(aggRow: { ar: string; overdue: string; ap: string }) {
       findFirst: async () => null,
       count: async () => 0,
     },
-    period: { findFirst: async () => null },
+    // 趋势查询改为 periodId 列表口径,需要 findMany
+    period: { findFirst: async () => null, findMany: async () => [] },
     arapBill: {
       findMany: async () => {
         calls.findMany++
@@ -38,6 +39,8 @@ const balanceStub = {
 const reportsStub = {
   resolveSeq: async () => ({ seq: 2026 * 12 + 2, year: 2026, month: 2 }),
   buildReport: async () => ({ rows: [], balanceCheck: { balanced: true } }),
+  // 看板改用最小利润路径(只算区间口径),不再是完整 buildReport
+  incomeSnapshot: async () => ({ revenue: 0, cost: 0, expenses: 0, netProfit: 0 }),
 }
 
 test('A40:看板不再全量拉取应收应付单据(改 SQL 侧聚合)', async () => {

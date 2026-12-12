@@ -765,7 +765,7 @@ onMounted(async () => {
 .row-btn:hover:not(:disabled) {
   color: var(--fm-brand-600);
   border-color: var(--fm-brand-300);
-  background: rgba(99,102,241,0.04);
+  background: rgba(14, 138, 114,0.04);
 }
 .row-btn.danger:hover:not(:disabled) {
   color: var(--fm-danger);
@@ -791,10 +791,10 @@ onMounted(async () => {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(135deg, rgba(99,102,241,0.04) 0%, rgba(139,92,246,0.04) 100%);
+  background: linear-gradient(135deg, rgba(14, 138, 114,0.04) 0%, rgba(18, 163, 131,0.04) 100%);
 }
 .totals-bar.is-balanced .totals-bg {
-  background: linear-gradient(135deg, rgba(16,185,129,0.06) 0%, rgba(99,102,241,0.04) 100%);
+  background: linear-gradient(135deg, rgba(16,185,129,0.06) 0%, rgba(14, 138, 114,0.04) 100%);
 }
 .totals-bar.is-unbalanced .totals-bg {
   background: linear-gradient(135deg, rgba(239,68,68,0.08) 0%, rgba(245,158,11,0.04) 100%);

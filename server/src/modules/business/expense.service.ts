@@ -4,6 +4,7 @@ import { VoucherService } from '../ledger/voucher.service';
 import { DashboardService } from './dashboard.service';
 import { getBusinessToday, toBizDateStr } from '../../common/business-time';
 import type { SessionUser } from '../../common/decorators';
+import { NotificationEmitter } from '../notification/notification-emitter';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
@@ -276,6 +277,21 @@ export class ExpenseService {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { realName: true } });
     await this.record(c.id, userId, user.realName, 'submit', submitNote);
     DashboardService.invalidate(tenantId);
+    // 提交成功后通知审批人;未知实体类型/无权限用户由发射器过滤,通知失败不影响报销主流程。
+    const approvers = await this.prisma.user.findMany({
+      where: { status: 1, userTenants: { some: { tenantId } } },
+      select: { id: true, userRoles: { select: { role: { select: { permissions: true } } } } },
+    }).catch(() => []);
+    NotificationEmitter.emit({
+      tenantId,
+      type: needBoss ? 'claim_need_boss' : 'claim_need_doc',
+      title: `报销待${needBoss ? '总经理' : '财务'}审批:${c.claimNo}`,
+      body: `${user.realName} 提交 ${submitNote}`,
+      deepLink: '/expense/approve',
+      entityType: 'expense_claim',
+      entityId: c.id,
+      candidates: approvers.map((u) => ({ userId: u.id, perms: u.userRoles.flatMap((ur) => ur.role.permissions) })),
+    });
     return { ok: true, status: nextStatus, node: nextNode, needBoss, note: submitNote };
   }
 

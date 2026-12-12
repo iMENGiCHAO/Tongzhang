@@ -129,6 +129,9 @@ export const PERMISSION_CATALOG: { group: string; items: { code: string; name: s
       { code: 'expense:pay', name: '报销付款' },
       { code: 'asset:manage', name: '固定资产管理' },
       { code: 'dashboard:view', name: '经营看板' },
+      { code: 'notification:view', name: '通知与补件中心' },
+      { code: 'automation:manage', name: '声明式规则管理' },
+      { code: 'ai:query', name: 'AI 副驾只读问答' },
     ],
   },
 ];
@@ -140,21 +143,21 @@ export const ROLE_PRESETS: { code: string; name: string; perms: string[] | 'ALL'
   {
     code: 'CFO',
     name: '财务主管',
-    perms: ['md:manage', 'ledger:init', 'voucher:create', 'voucher:audit', 'ledger:view', 'closing:execute', 'report:view', 'arap:manage', 'invoice:manage', 'fund:manage', 'expense:approve', 'expense:pay', 'asset:manage', 'dashboard:view', 'payroll:manage'],
+    perms: ['md:manage', 'ledger:init', 'voucher:create', 'voucher:audit', 'ledger:view', 'closing:execute', 'report:view', 'arap:manage', 'invoice:manage', 'fund:manage', 'expense:approve', 'expense:pay', 'asset:manage', 'dashboard:view', 'payroll:manage', 'notification:view'],
     remark: '建账、审核、结账、报表复核、工资核算',
   },
   {
     code: 'ACCOUNTANT',
     name: '会计',
-    perms: ['voucher:create', 'ledger:view', 'report:view', 'arap:manage', 'invoice:manage', 'asset:manage', 'expense:create', 'payroll:manage'],
+    perms: ['voucher:create', 'ledger:view', 'report:view', 'arap:manage', 'invoice:manage', 'asset:manage', 'expense:create', 'payroll:manage', 'notification:view'],
     remark: '凭证录入、往来核销、折旧计提、工资录入',
   },
   {
     code: 'CASHIER',
     name: '出纳',
-    perms: ['fund:manage', 'expense:pay', 'ledger:view'],
+    perms: ['fund:manage', 'expense:pay', 'ledger:view', 'notification:view'],
     remark: '收付款登记与银行对账(不相容岗位:无审核权)',
   },
-  { code: 'EMPLOYEE', name: '普通员工', perms: ['expense:create'], remark: '提交报销、查看本人单据' },
-  { code: 'BOSS', name: '总经理', perms: ['dashboard:view', 'report:view', 'expense:approve'], remark: '看板报表只读、大额审批' },
+  { code: 'EMPLOYEE', name: '普通员工', perms: ['expense:create', 'notification:view'], remark: '提交报销、查看本人单据' },
+  { code: 'BOSS', name: '总经理', perms: ['dashboard:view', 'report:view', 'expense:approve', 'notification:view'], remark: '看板报表只读、大额审批' },
 ];

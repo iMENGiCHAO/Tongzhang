@@ -72,8 +72,9 @@ export class AuthService {
       isSuper: user.isSuper,
       perms,
     };
-    const accessToken = this.jwt.sign(payload, { expiresIn: resolveJwtExpiresIn() });
-    const refreshToken = this.jwt.sign({ ...payload, jti: refreshJti }, { expiresIn: refreshExpiresIn });
+    // 令牌用途标记:access 与 refresh 同密钥签名,必须靠 typ 区分,否则 refresh 可当 access 用
+    const accessToken = this.jwt.sign({ ...payload, typ: 'access' }, { expiresIn: resolveJwtExpiresIn() });
+    const refreshToken = this.jwt.sign({ ...payload, jti: refreshJti, typ: 'refresh' }, { expiresIn: refreshExpiresIn });
     return {
       accessToken,
       refreshToken,
@@ -119,6 +120,7 @@ export class AuthService {
     try {
       const payload = await this.jwt.verifyAsync(refreshToken);
       if (!payload?.uid) throw new Error('bad token');
+      if ((payload as { typ?: string }).typ !== 'refresh') throw new Error('wrong token type');
       if (TokenBlacklist.isRevoked(payload.jti)) throw new Error('revoked');
       // 校验用户仍启用
       const u = await this.prisma.user.findUnique({ where: { id: payload.uid }, select: { status: true } });

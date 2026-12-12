@@ -576,7 +576,7 @@ onMounted(() => {
   padding: 2px 6px;
   border-radius: 4px;
   font-size: 12px;
-  color: var(--fm-brand-600, #4f46e5);
+  color: var(--fm-brand-600, #0c6b59);
 }
 
 .rich-text :deep(pre) {
@@ -591,12 +591,12 @@ onMounted(() => {
 }
 
 .rich-text :deep(strong) {
-  color: var(--fm-brand-600, #4f46e5);
+  color: var(--fm-brand-600, #0c6b59);
   font-weight: 600;
 }
 
 .rich-text :deep(em) {
-  color: var(--fm-warning, #f59e0b);
+  color: var(--fm-warning, #b45309);
   font-style: normal;
   font-weight: 600;
 }

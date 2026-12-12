@@ -11,12 +11,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 const C = (data: any) => ({ code: 0, message: 'ok', data })
 
 const DEMO_USERS = [
-  { id: 1, username: 'admin', realName: '系统管理员', phone: '13800000001', email: 'admin@demo.cn', isSuper: true, status: 1, userRoles: [{ role: { id: 1, name: '系统管理员' } }], userTenants: [{ tenantId: 1, tenant: { id: 1, name: '演示科技有限公司' }, isDefault: true }] },
-  { id: 2, username: 'cfo', realName: '张 CFO', phone: '13800000002', email: 'cfo@demo.cn', isSuper: false, status: 1, userRoles: [{ role: { id: 2, name: '财务主管' } }], userTenants: [{ tenantId: 1, tenant: { id: 1, name: '演示科技有限公司' }, isDefault: true }] },
-  { id: 3, username: 'zhangsan', realName: '张三', phone: '13800000003', email: 'zhangsan@demo.cn', isSuper: false, status: 1, userRoles: [{ role: { id: 3, name: '会计' } }], userTenants: [{ tenantId: 1, tenant: { id: 1, name: '演示科技有限公司' }, isDefault: true }] },
-  { id: 4, username: 'lisi', realName: '李四', phone: '13800000004', email: 'lisi@demo.cn', isSuper: false, status: 1, userRoles: [{ role: { id: 4, name: '出纳' } }], userTenants: [{ tenantId: 1, tenant: { id: 1, name: '演示科技有限公司' }, isDefault: true }] },
-  { id: 5, username: 'wangwu', realName: '王五', phone: '13800000005', email: 'wangwu@demo.cn', isSuper: false, status: 1, userRoles: [{ role: { id: 5, name: '员工' } }], userTenants: [{ tenantId: 1, tenant: { id: 1, name: '演示科技有限公司' }, isDefault: true }] },
-  { id: 6, username: 'boss', realName: '陈总', phone: '13800000006', email: 'boss@demo.cn', isSuper: false, status: 1, userRoles: [{ role: { id: 6, name: '总经理' } }], userTenants: [{ tenantId: 1, tenant: { id: 1, name: '演示科技有限公司' }, isDefault: true }] },
+  // perms 需为展开后的具体权限码:前端 pickFallbackPath 只做字面 includes 匹配,
+  // 缺失会导致登录后 '/' 重定向回 /login 的死锁。
+  { id: 1, username: 'admin', realName: '系统管理员', phone: '13800000001', email: 'admin@demo.cn', isSuper: true, status: 1, perms: ['expense:create', 'ledger:view', 'ledger:init', 'voucher:create', 'voucher:audit', 'md:manage', 'fund:manage', 'invoice:manage', 'arap:manage', 'report:view', 'closing:execute', 'asset:manage', 'payroll:manage', 'dashboard:view'], userRoles: [{ role: { id: 1, name: '系统管理员' } }], userTenants: [{ tenantId: 1, tenant: { id: 1, name: '演示科技有限公司' }, isDefault: true }] },
+  { id: 2, username: 'cfo', realName: '张 CFO', phone: '13800000002', email: 'cfo@demo.cn', isSuper: false, status: 1, perms: ['ledger:view', 'voucher:audit', 'report:view', 'closing:execute', 'arap:manage', 'dashboard:view', 'expense:audit'], userRoles: [{ role: { id: 2, name: '财务主管' } }], userTenants: [{ tenantId: 1, tenant: { id: 1, name: '演示科技有限公司' }, isDefault: true }] },
+  { id: 3, username: 'zhangsan', realName: '张三', phone: '13800000003', email: 'zhangsan@demo.cn', isSuper: false, status: 1, perms: ['ledger:view', 'voucher:create', 'invoice:manage', 'dashboard:view', 'expense:create', 'md:manage'], userRoles: [{ role: { id: 3, name: '会计' } }], userTenants: [{ tenantId: 1, tenant: { id: 1, name: '演示科技有限公司' }, isDefault: true }] },
+  { id: 4, username: 'lisi', realName: '李四', phone: '13800000004', email: 'lisi@demo.cn', isSuper: false, status: 1, perms: ['fund:manage', 'dashboard:view', 'expense:create'], userRoles: [{ role: { id: 4, name: '出纳' } }], userTenants: [{ tenantId: 1, tenant: { id: 1, name: '演示科技有限公司' }, isDefault: true }] },
+  { id: 5, username: 'wangwu', realName: '王五', phone: '13800000005', email: 'wangwu@demo.cn', isSuper: false, status: 1, perms: ['expense:create'], userRoles: [{ role: { id: 5, name: '员工' } }], userTenants: [{ tenantId: 1, tenant: { id: 1, name: '演示科技有限公司' }, isDefault: true }] },
+  { id: 6, username: 'boss', realName: '陈总', phone: '13800000006', email: 'boss@demo.cn', isSuper: false, status: 1, perms: ['report:view', 'dashboard:view', 'arap:manage', 'invoice:manage', 'fund:manage', 'expense:audit'], userRoles: [{ role: { id: 6, name: '总经理' } }], userTenants: [{ tenantId: 1, tenant: { id: 1, name: '演示科技有限公司' }, isDefault: true }] },
 ]
 
 const ROLES = [
@@ -285,7 +287,9 @@ const routes: Array<{ method: string; pattern: RegExp; handler: (m: RegExpMatchA
   // 认证
   { method: 'POST', pattern: /^\/auth\/login$/, handler: (m, body) => {
     const u = DEMO_USERS.find(x => x.username === body.username) || DEMO_USERS[0]
-    return C({ token: 'mock-token-' + Date.now(), refreshToken: 'mock-refresh-' + Date.now(), user: u, tenants: TENANTS, currentTenant: TENANTS[0] })
+    const ts = Date.now()
+    // 同时给 token/accessToken、currentTenantId/currentTenant:兼容 ui-regression 脚本(d.token)与前端登录契约(Login.vue 要 res.accessToken/res.currentTenantId)
+    return C({ token: 'mock-token-' + ts, accessToken: 'mock-token-' + ts, refreshToken: 'mock-refresh-' + ts, currentTenantId: TENANTS[0].id, user: u, tenants: TENANTS, currentTenant: TENANTS[0] })
   }},
   { method: 'POST', pattern: /^\/auth\/password$/, handler: () => C({ ok: true }) },
   { method: 'POST', pattern: /^\/auth\/switch-tenant$/, handler: () => C({ ok: true }) },

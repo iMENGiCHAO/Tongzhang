@@ -108,7 +108,7 @@ onMounted(load)
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: linear-gradient(135deg, rgba(99,102,241,0.10) 0%, rgba(139,92,246,0.10) 100%);
+  background: linear-gradient(135deg, rgba(14, 138, 114,0.10) 0%, rgba(18, 163, 131,0.10) 100%);
   color: var(--fm-brand-600);
   display: inline-flex;
   align-items: center;
@@ -145,5 +145,5 @@ html.dark .file-icon { color: var(--fm-brand-300); }
   transition: all var(--fm-dur-base) var(--fm-ease);
   font-family: inherit;
 }
-.action-btn:hover { color: var(--fm-brand-600); border-color: var(--fm-brand-300); background: rgba(99,102,241,0.04); }
+.action-btn:hover { color: var(--fm-brand-600); border-color: var(--fm-brand-300); background: rgba(14, 138, 114,0.04); }
 </style>

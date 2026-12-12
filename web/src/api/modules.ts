@@ -112,8 +112,8 @@ export const reportBalanceSheet = (periodId?: number) =>
 
 export const reportCashFlow = (year: number, month: number) =>
   client.get('/reports/cash-flow', { params: { year, month } })
-export const reportIncome = (periodId?: number, fromMonth?: number) =>
-  client.get('/reports/income', { params: { ...(periodId ? { periodId } : {}), ...(fromMonth ? { fromMonth } : {}) } }).then(Adapters.reportIncome)
+export const reportIncome = (periodId?: number, fromMonth?: number, compare?: 'yoy' | 'mom') =>
+  client.get('/reports/income', { params: { ...(periodId ? { periodId } : {}), ...(fromMonth ? { fromMonth } : {}), ...(compare ? { compare } : {}) } }).then(Adapters.reportIncome)
 
 // ==================== 应收应付 ====================
 export const arapBills = (params?: Record<string, unknown>) => client.get('/arap/bills', { params }).then(Adapters.arapList)
@@ -147,6 +147,9 @@ export const fundJournals = (params: Record<string, unknown>) => client.get('/fu
 export const fundStatementImport = (accountId: number, csv: string) =>
   client.post('/fund/statements/import', { accountId, csv })
 export const fundAutoMatch = (accountId: number) => client.post('/fund/reconciliations/auto-match', { accountId })
+export const fundMatchPreview = (accountId: number) => client.post('/fund/reconciliations/match-preview', { accountId })
+export const fundManualMatch = (lineId: number, entryId: number) =>
+  client.post('/fund/reconciliations/manual-match', { lineId, entryId })
 export const fundReconciliation = (accountId: number, year: number, month: number) =>
   client.get('/fund/reconciliation', { params: { accountId, year, month } })
 
@@ -175,6 +178,9 @@ export const getCurrentParams = (): Promise<{ gmExpenseThreshold: number; defaul
   client.get('/tenants/current/params').then(Adapters.tenantParams)
 export const updateCurrentParams = (data: { gmExpenseThreshold?: number; defaultTaxRate?: number }) =>
   client.put('/tenants/current/params', data).then(Adapters.tenantParams)
+/** 报销审批规则(只读,任何登录用户可读;仅含阈值) */
+export const getExpenseRule = (): Promise<{ gmExpenseThreshold: number }> =>
+  client.get('/tenants/current/expense-rule').then((r: any) => ({ gmExpenseThreshold: Number(r?.gmExpenseThreshold) }))
 /** 退出登录:后端把 jti 加入黑名单,后续 token 立即失效 */
 export const authLogout = (data: { jti: string; accessExp: number; refreshJti?: string; refreshExp?: number }) => client.post('/auth/logout', data)
 /** 切换账套(后端发新 token) */
@@ -236,6 +242,13 @@ export const tenantCreate = (data: {
 export const backupList = () => client.get('/backups').then(Adapters.backupList)
 export const backupRun = () => client.post('/backups/run')
 export const backupDownloadUrl = (fileName: string) => `/api/v1/backups/${encodeURIComponent(fileName)}/download`
+
+// 通知补件中心
+export const notificationList = (unreadOnly = false): Promise<any[]> =>
+  client.get('/notifications', { params: unreadOnly ? { unreadOnly: 'true' } : {} }).then((r: any) => r?.data ?? r)
+export const notificationUnreadCount = (): Promise<{ count: number }> =>
+  client.get('/notifications/unread-count').then((r: any) => r?.data ?? r)
+export const notificationMarkRead = (id: number): Promise<any> => client.post(`/notifications/${id}/read`)
 
 // 工具
 function pickNumber(v: any, d = 0): number {

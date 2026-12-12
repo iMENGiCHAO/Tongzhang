@@ -8,6 +8,7 @@ import { ExpenseService } from './expense.service';
 import { AssetService } from './asset.service';
 import { DashboardService } from './dashboard.service';
 import { BalanceService } from '../ledger/balance.service';
+import { PeriodBalanceStore } from '../ledger/period-balance-store';
 import { VoucherService } from '../ledger/voucher.service';
 import { ReportService } from '../report/report.service';
 
@@ -21,6 +22,7 @@ import { ReportService } from '../report/report.service';
     AssetService,
     DashboardService,
     BalanceService,
+    PeriodBalanceStore,
     VoucherService,
     ReportService,
     PayrollService,

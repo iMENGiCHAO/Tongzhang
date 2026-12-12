@@ -26,7 +26,7 @@ function makePrisma(overrides: Partial<Record<string, any>> = {}) {
   let calls = 0
   const base = {
     user: {
-      findUnique: async () => { calls += 1; return { status: 1, isSuper: false, userRoles: [{ role: { permissions: ['ledger:view'] } }] } },
+      findUnique: async () => { calls += 1; return { status: 1, isSuper: false, userRoles: [{ role: { permissions: ['ledger:view'] } }], userTenants: [{ tenantId: 1 }] } },
     },
     calls: () => calls,
   }
@@ -49,7 +49,7 @@ function makeUserServiceHarness(id: number, initial: { status: number; isSuper: 
   }
   const prisma = {
     user: {
-      findUnique: async () => ({ id, ...state, userRoles: [{ role: { permissions } }] }),
+      findUnique: async () => ({ id, ...state, userRoles: [{ role: { permissions } }], userTenants: [{ tenantId: 1 }] }),
     },
     userTenant: { findFirst: async () => ({ id: 1 }) },
     $transaction: async (fn: (t: typeof tx) => unknown) => fn(tx),
@@ -73,12 +73,12 @@ function installGuardDeps(payload: Record<string, unknown>, requiredPerms: strin
       return undefined
     },
   }
-  const jwt = { verifyAsync: async () => ({ ...payload }) }
+  const jwt = { verifyAsync: async () => ({ typ: 'access', ...payload }) }
   attachAuthGuardDeps(jwt as any, reflector as any)
 }
 
 test('A8:禁用用户在缓存过期后明确返回禁用态', async () => {
-  const p = makePrisma({ user: { findUnique: async () => ({ status: 0, isSuper: false, userRoles: [] }) } })
+  const p = makePrisma({ user: { findUnique: async () => ({ status: 0, isSuper: false, userRoles: [], userTenants: [{ tenantId: 1 }] }) } })
   UserStateCache.init(p)
   UserStateCache.invalidate(1)
   const st = await UserStateCache.get(1)
@@ -147,6 +147,28 @@ test('A8/M7:守卫遇到不存在的用户返回 401', async () => {
   )
 })
 
+test('令牌用途:refresh token 不能当作 access token 访问接口', async () => {
+  const p = makePrisma()
+  UserStateCache.init(p)
+  UserStateCache.invalidate(20)
+  installGuardDeps({ uid: 20, tid: 1, username: 'u20', realName: '用户20', isSuper: false, perms: [], typ: 'refresh' })
+  const req = { headers: { authorization: 'Bearer refresh-token' } }
+  await assert.rejects(
+    () => new JwtAuthGuard().canActivate(makeHttpContext(req)),
+    UnauthorizedException,
+    '刷新令牌不得通过访问守卫',
+  )
+})
+
+test('令牌用途:access token 仍可正常访问', async () => {
+  const p = makePrisma()
+  UserStateCache.init(p)
+  UserStateCache.invalidate(21)
+  installGuardDeps({ uid: 21, tid: 1, username: 'u21', realName: '用户21', isSuper: false, perms: [], typ: 'access' })
+  const req = { headers: { authorization: 'Bearer access-token' } }
+  assert.equal(await new JwtAuthGuard().canActivate(makeHttpContext(req)), true)
+})
+
 test('A8/M4:重新启用用户后立即恢复放行', async () => {
   const { svc, prisma, state } = makeUserServiceHarness(10, { status: 0, isSuper: false })
   UserStateCache.init(prisma)
@@ -200,7 +222,7 @@ test('A8/M5:invalidate 后的旧查询结果不得回填缓存', async () => {
       findUnique: async () => {
         calls += 1
         if (calls === 1) return firstResult
-        return { status: 1, isSuper: false, userRoles: [] }
+        return { status: 1, isSuper: false, userRoles: [], userTenants: [{ tenantId: 1 }] }
       },
     },
   })
@@ -209,7 +231,7 @@ test('A8/M5:invalidate 后的旧查询结果不得回填缓存', async () => {
 
   const oldRead = UserStateCache.get(13)
   UserStateCache.invalidate(13)
-  resolveFirst({ status: 0, isSuper: false, userRoles: [] })
+  resolveFirst({ status: 0, isSuper: false, userRoles: [], userTenants: [{ tenantId: 1 }] })
   assert.equal((await oldRead)?.status, 0)
 
   const freshRead = await UserStateCache.get(13)

@@ -244,6 +244,15 @@ export class SystemController {
     return this.svc.getTenantParams(tenantId);
   }
 
+  /**
+   * 报销审批规则(只读)。仅返回审批阈值,供所有登录用户渲染报销规则文案;
+   * 完整账套参数仍由上面的 params 接口按 md:manage/system:user 控制。
+   */
+  @Get('tenants/current/expense-rule')
+  expenseRule(@CurrentTid() tenantId: number) {
+    return this.svc.getExpenseRule(tenantId);
+  }
+
   @Put('tenants/current/params')
   @Perm('system:user')
   @OpLog('更新系统参数')
@@ -338,7 +347,9 @@ export class SystemController {
     // EnvelopeInterceptor 在 headersSent 之前抢先 res.json() 包装成 envelope,
     // 客户端拿到的就是 37 字节 JSON 而不是 .gz 文件。
     const buf = readFileSync(p);
-    res.setHeader('Content-Type', 'application/gzip');
+    // 类型必须与真实字节一致:custom format 是 application/octet-stream,只有 .gz 才是 gzip
+    const isGzip = name.endsWith('.gz');
+    res.setHeader('Content-Type', isGzip ? 'application/gzip' : 'application/octet-stream');
     const encoded = encodeURIComponent(name).replace(/['()]/g, escape).replace(/\*/g, '%2A');
     res.setHeader('Content-Disposition', `attachment; filename="${encoded}"; filename*=UTF-8''${encoded}`);
     res.setHeader('Content-Length', String(buf.length));

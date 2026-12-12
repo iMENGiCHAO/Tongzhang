@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs'
 import { ForbiddenException } from '@nestjs/common'
 import { SystemService } from './system.service'
 import { SystemController } from './system.controller'
-import { ALL_PERMS } from '../../constants/master-data'
+import { ALL_PERMS, ROLE_PRESETS } from '../../constants/master-data'
 import type { SessionUser } from '../../common/decorators'
 
 /**
@@ -147,6 +147,18 @@ test('控制器将当前登录人传入用户写操作(权限判定依据)', asy
 test('权限目录包含 payroll:manage 且无重复', () => {
   assert.ok(ALL_PERMS.includes('payroll:manage'), 'ALL_PERMS 缺少 payroll:manage(CFO/ACCOUNTANT 预置在用)')
   assert.equal(new Set(ALL_PERMS).size, ALL_PERMS.length, '权限目录不得有重复码')
+})
+
+test('通知中心权限码必须在目录中且不重复', () => {
+  assert.equal(ALL_PERMS.filter((p) => p === 'notification:view').length, 1, 'notification:view 应恰好出现一次')
+  for (const preset of ROLE_PRESETS) {
+    if (preset.perms === 'ALL') continue
+    assert.ok(preset.perms.includes('notification:view'), `${preset.code} 预置角色应能看到通知中心`)
+  }
+})
+
+test('规则引擎权限码在目录中且唯一', () => {
+  assert.equal(ALL_PERMS.filter((p) => p === 'automation:manage').length, 1)
 })
 
 test('角色可保存含 payroll:manage 的权限集', async () => {

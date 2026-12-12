@@ -40,6 +40,24 @@ test('A22 契约:接口返回真实阈值时页面用真实值', async () => {
   }
 })
 
+test('A22 契约:阈值必须取自只读规则端点,不能依赖仅管理员可读的完整参数接口', async () => {
+  const originalGet = client.get
+  const requested: string[] = []
+  ;(client as unknown as { get: unknown }).get = async (url: string) => {
+    requested.push(url)
+    if (url === '/tenants/current/params') throw new Error('Request failed with status code 403')
+    return { gmExpenseThreshold: 8000 }
+  }
+  try {
+    const { threshold, load } = useGmThreshold()
+    await load()
+    assert.equal(threshold.value, 8000, '员工也应看到真实阈值')
+    assert.ok(requested.includes('/tenants/current/expense-rule'), `应请求规则端点,实际:${requested.join(',')}`)
+  } finally {
+    ;(client as unknown as { get: unknown }).get = originalGet
+  }
+})
+
 test('A22 契约:普通员工无权限(403)时回退默认 5000,不白屏', async () => {
   const originalGet = client.get
   ;(client as unknown as { get: unknown }).get = async () => {

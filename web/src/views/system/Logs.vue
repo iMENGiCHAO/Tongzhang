@@ -180,7 +180,7 @@ onMounted(load)
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 6px -2px rgba(79,70,229,0.4);
+  box-shadow: 0 2px 6px -2px rgba(12, 107, 89,0.4);
   flex-shrink: 0;
 }
 .user-name { font-size: 13px; font-weight: 500; }
@@ -204,10 +204,10 @@ onMounted(load)
   letter-spacing: 0.04em;
 }
 .method-get    { background: rgba(16,185,129,0.10); color: var(--fm-success-ink); }
-.method-post   { background: rgba(99,102,241,0.10); color: var(--fm-brand-600); }
+.method-post   { background: rgba(14, 138, 114,0.10); color: var(--fm-brand-600); }
 .method-put    { background: rgba(245,158,11,0.10); color: var(--fm-warning-ink); }
 .method-delete { background: rgba(239,68,68,0.10); color: var(--fm-danger-ink); }
-.method-patch  { background: rgba(139,92,246,0.10); color: var(--fm-violet-600); }
+.method-patch  { background: rgba(18, 163, 131,0.10); color: var(--fm-violet-600); }
 html.dark .method-get    { color: #34d399; }
 html.dark .method-post   { color: var(--fm-brand-300); }
 html.dark .method-put    { color: #fbbf24; }

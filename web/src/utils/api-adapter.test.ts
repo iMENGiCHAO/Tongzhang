@@ -11,6 +11,17 @@ test('利润表保留后端原始金额字段', () => {
   assert.equal(result.rows[0].rowName, '主营业务收入')
 })
 
+test('利润表对比结果必须透传,不能被适配器丢弃', () => {
+  const comparison = { rows: [{ rowKey: 'revenue', current: 1200, previous: 1000, diff: 200, rate: 0.2 }], summary: { matched: 1, added: 0, removed: 0, zeroBase: 0 } }
+  const result = Adapters.reportIncome({
+    rows: [{ rowKey: 'revenue', rowName: '主营业务收入', periodValue: 1200, ytdValue: 1200 }],
+    comparison,
+    compareMode: 'yoy',
+  })
+  assert.equal(result.comparison, comparison)
+  assert.equal(result.compareMode, 'yoy')
+})
+
 test('期初余额保留list并按方向金额和往来单位预填', () => {
   const result = Adapters.initialBalances({
     list: [{

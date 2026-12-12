@@ -614,7 +614,7 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 10px -2px rgba(79,70,229,0.4);
+  box-shadow: 0 4px 10px -2px rgba(12, 107, 89,0.4);
   flex-shrink: 0;
 }
 .user-name { font-size: 13px; font-weight: 600; color: var(--fm-text-1); }
@@ -627,7 +627,7 @@ onMounted(() => {
   font-weight: 500;
   padding: 2px 10px;
   border-radius: var(--fm-radius-pill);
-  background: rgba(99,102,241,0.10);
+  background: rgba(14, 138, 114,0.10);
   color: var(--fm-brand-600);
 }
 html.dark .role-pill { color: var(--fm-brand-300); }
@@ -679,7 +679,7 @@ html.dark .role-pill { color: var(--fm-brand-300); }
   font-family: inherit;
   margin: 0 2px;
 }
-.action-btn:hover { color: var(--fm-brand-600); border-color: var(--fm-brand-300); background: rgba(99,102,241,0.04); }
+.action-btn:hover { color: var(--fm-brand-600); border-color: var(--fm-brand-300); background: rgba(14, 138, 114,0.04); }
 .action-btn.warn:hover { color: var(--fm-warning); border-color: rgba(245,158,11,0.4); background: var(--fm-warning-soft); }
 
 .pager { padding: 14px 20px; display: flex; justify-content: flex-end; border-top: 1px solid var(--fm-border-soft); }

@@ -321,7 +321,7 @@ onMounted(load)
   font-weight: 500;
   padding: 2px 8px;
   border-radius: var(--fm-radius-xs);
-  background: rgba(99,102,241,0.08);
+  background: rgba(14, 138, 114,0.08);
   color: var(--fm-brand-600);
   font-family: var(--fm-font-mono);
 }
@@ -340,7 +340,7 @@ html.dark .perm-pill { color: var(--fm-brand-300); }
   transition: all var(--fm-dur-base) var(--fm-ease);
   font-family: inherit;
 }
-.action-btn:hover { color: var(--fm-brand-600); border-color: var(--fm-brand-300); background: rgba(99,102,241,0.04); }
+.action-btn:hover { color: var(--fm-brand-600); border-color: var(--fm-brand-300); background: rgba(14, 138, 114,0.04); }
 
 .perm-panel {
   border: 1px solid var(--fm-border-soft);

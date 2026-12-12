@@ -347,7 +347,7 @@ async function activate(row: any) {
     await ElMessageBox.confirm(
       `<div style="line-height: 1.7">
         <p style="margin: 0 0 10px">确定启用「<strong>${row.name}</strong>」吗?</p>
-        <p style="margin: 8px 0; color: #f59e0b">⚠️ 启用前必须先完成:</p>
+        <p style="margin: 8px 0; color: #b45309">⚠️ 启用前必须先完成:</p>
         <ol style="margin: 4px 0; padding-left: 24px; line-height: 1.8">
           <li>到「<strong>期初建账</strong>」录入各末级科目期初余额</li>
           <li>借贷方必须平衡(差额 = 0)才能启用</li>
@@ -453,8 +453,8 @@ onMounted(loadAll)
 <style scoped>
 .tenants-page { display: flex; flex-direction: column; gap: 16px; }
 .tenant-form { max-width: 100%; }
-.action-btn.primary { color: var(--fm-brand-600, #4f46e5); }
-.action-btn.primary:hover:not(:disabled) { color: #fff; background: var(--fm-brand-600, #4f46e5); border-color: var(--fm-brand-600, #4f46e5); }
+.action-btn.primary { color: var(--fm-brand-600, #0c6b59); }
+.action-btn.primary:hover:not(:disabled) { color: #fff; background: var(--fm-brand-600, #0c6b59); border-color: var(--fm-brand-600, #0c6b59); }
 .tenant-stats {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

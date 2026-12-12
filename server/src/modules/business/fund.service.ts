@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
 import { BalanceService, periodSeq } from '../ledger/balance.service';
+import { parseStatementCsv } from './bank-statement';
+import { buildMatchPreview } from './bank-reconciliation';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
@@ -88,7 +90,7 @@ export class FundService {
         summary: e.summary,
         subjectCode: e.subject.code,
         subjectName: e.subject.name,
-        direction: Number(e.debit) > 0 ? '收' : '付',
+        direction: (Number(e.debit) > 0 ? '收' : '付') as '收' | '付',
         amount: r2(Math.abs(Number(e.debit) > 0 ? Number(e.debit) : Number(e.credit))),
         settleType: e.settleType,
         settleNo: e.settleNo,
@@ -106,25 +108,34 @@ export class FundService {
   ) {
     const account = await this.prisma.bankAccount.findFirst({ where: { id: dto.accountId, tenantId } });
     if (!account) throw new NotFoundException('资金账户不存在');
-    const lines = dto.csv.split(/\r?\n/).filter((l) => l.trim());
-    if (lines.length < 2) throw new BadRequestException('对账单内容为空');
-    let ok = 0;
-    for (let i = 1; i < lines.length; i++) {
-      const cols = lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
-      if (!cols[0] || !cols[1]) continue;
-      await this.prisma.statementLine.create({
-        data: {
-          tenantId,
-          accountId: dto.accountId,
-          date: new Date(cols[0]),
-          amount: r2(Number(cols[1])),
-          memo: cols[2] || '',
-          importedBy: userId,
-        },
+    // 先完整解析再写库:任何非法行都必须整批失败,不能留下半批流水。
+    const rows = parseStatementCsv(dto.csv);
+    const keyOf = (row: { date: Date; amount: number | string | { toString(): string }; memo: string | null }) =>
+      `${row.date.toISOString().slice(0, 10)}|${Number(row.amount).toFixed(2)}|${row.memo ?? ''}`;
+    return this.prisma.$transaction(async (tx) => {
+      // 去重必须覆盖该账户的全部历史流水:按日期范围查会漏掉范围外的同键重复行。
+      // 账户维度查询已限定 tenantId+accountId,数据量可控;后续若单账户流水量极大再考虑摘要哈希索引。
+      const existing = await tx.statementLine.findMany({
+        where: { tenantId, accountId: dto.accountId },
+        select: { date: true, amount: true, memo: true },
       });
-      ok++;
-    }
-    return { imported: ok };
+      const keys = new Set(existing.map(keyOf));
+      const data = rows.filter((row) => {
+        const key = keyOf(row);
+        if (keys.has(key)) return false;
+        keys.add(key);
+        return true;
+      }).map((row) => ({
+        tenantId,
+        accountId: dto.accountId,
+        date: row.date,
+        amount: row.amount,
+        memo: row.memo,
+        importedBy: userId,
+      }));
+      if (data.length) await tx.statementLine.createMany({ data });
+      return { imported: data.length, duplicates: rows.length - data.length };
+    }, { isolationLevel: 'Serializable' });
   }
 
   statementLines(tenantId: number, accountId: number, matched?: string) {
@@ -137,38 +148,81 @@ export class FundService {
     return this.prisma.statementLine.findMany({ where, orderBy: [{ date: 'asc' }] });
   }
 
-  /** 自动勾兑:金额相同、日期±3天、未勾兑 */
-  async autoMatch(tenantId: number, accountId: number) {
+  /** 只生成建议,不写库;候选必须满足金额、方向、日期与一对一约束。 */
+  async matchPreview(tenantId: number, accountId: number) {
     const acc = await this.prisma.bankAccount.findFirst({ where: { id: accountId, tenantId } });
-    if (!acc) throw new BadRequestException('账户不存在');
-    const lines = await this.prisma.statementLine.findMany({ where: { tenantId, accountId, matchedEntryId: null } });
-    const journals = await this.journals(tenantId, { accountId, pageSize: 500 });
+    if (!acc) throw new NotFoundException('资金账户不存在');
+    const [lines, used, journals] = await Promise.all([
+      this.prisma.statementLine.findMany({ where: { tenantId, accountId, matchedEntryId: null }, orderBy: [{ date: 'asc' }, { id: 'asc' }] }),
+      this.prisma.statementLine.findMany({ where: { tenantId, matchedEntryId: { not: null } }, select: { matchedEntryId: true } }),
+      this.journals(tenantId, { accountId, all: true }),
+    ]);
+    const usedEntryIds = new Set(used.map((row) => row.matchedEntryId).filter((id): id is number => typeof id === 'number'));
+    const byId = new Map(lines.map((line) => [line.id, line]));
+    const list = buildMatchPreview(lines, journals.list, usedEntryIds).map((row) => {
+      const line = byId.get(row.lineId)!;
+      return { ...row, date: line.date, amount: line.amount, memo: line.memo };
+    });
+    return {
+      accountId,
+      list,
+      summary: {
+        total: list.length,
+        suggested: list.filter((row) => row.status === 'suggested').length,
+        ambiguous: list.filter((row) => row.status === 'ambiguous').length,
+        unmatched: list.filter((row) => row.status === 'unmatched').length,
+      },
+    };
+  }
 
+  /** 兼容旧自动勾兑入口,但现在只处理唯一候选并逐笔复核。 */
+  async autoMatch(tenantId: number, accountId: number) {
+    const preview = await this.matchPreview(tenantId, accountId);
     let matched = 0;
-    for (const line of lines) {
-      const cand = journals.list.find(
-        (j) =>
-          Math.abs(j.amount - Math.abs(Number(line.amount))) < 0.005 &&
-          Math.abs(new Date(j.date).getTime() - new Date(line.date).getTime()) <= 3 * 86400000,
-      );
-      if (cand) {
-        await this.prisma.statementLine.update({
-          where: { id: line.id },
-          data: { matchedEntryId: cand.id, matchedAt: new Date() },
-        });
-        matched++;
-      }
+    for (const row of preview.list) {
+      if (row.status !== 'suggested' || row.suggestedEntryId === null) continue;
+      await this.manualMatch(tenantId, row.lineId, row.suggestedEntryId);
+      matched++;
     }
     return { matched };
   }
 
   async manualMatch(tenantId: number, lineId: number, entryId: number | null) {
-    const line = await this.prisma.statementLine.findFirst({ where: { id: lineId, tenantId } });
-    if (!line) throw new BadRequestException('对账单行不存在');
-    return this.prisma.statementLine.update({
-      where: { id: lineId },
-      data: { matchedEntryId: entryId, matchedAt: entryId ? new Date() : null },
-    });
+    return this.prisma.$transaction(async (tx) => {
+      const line = await tx.statementLine.findFirst({ where: { id: lineId, tenantId } });
+      if (!line) throw new NotFoundException('对账单行不存在');
+      if (entryId === null) {
+        return tx.statementLine.update({ where: { id: lineId }, data: { matchedEntryId: null, matchedAt: null } });
+      }
+      if (line.matchedEntryId !== null) {
+        if (line.matchedEntryId === entryId) return line;
+        throw new BadRequestException('该流水已勾兑,请先取消原勾兑再重新匹配');
+      }
+      const account = await tx.bankAccount.findFirst({ where: { id: line.accountId, tenantId } });
+      if (!account) throw new NotFoundException('资金账户不存在');
+      const entry = await tx.voucherEntry.findFirst({
+        where: { id: entryId, subjectId: account.subjectId, voucher: { tenantId, status: 2 } },
+        include: { voucher: { select: { date: true, word: true, no: true, status: true } } },
+      });
+      if (!entry) throw new BadRequestException('凭证分录不存在、未记账或不属于该资金账户');
+      const direction = Number(entry.debit) > 0 ? 1 : -1;
+      if (Math.sign(Number(line.amount)) !== direction) throw new BadRequestException('流水与分录的收支方向不一致');
+      const entryAmount = Math.abs(Number(direction > 0 ? entry.debit : entry.credit));
+      if (Math.abs(entryAmount - Math.abs(Number(line.amount))) >= 0.005) {
+        throw new BadRequestException('流水与分录金额不一致');
+      }
+      if (Math.abs(new Date(entry.voucher.date).getTime() - line.date.getTime()) > 3 * 86400000) {
+        throw new BadRequestException('流水与凭证日期相差超过 3 天');
+      }
+      const occupied = await tx.statementLine.findFirst({ where: { tenantId, matchedEntryId: entryId, id: { not: lineId } }, select: { id: true } });
+      if (occupied) throw new BadRequestException('该分录已被其他流水占用');
+      const updated = await tx.statementLine.updateMany({
+        where: { id: lineId, tenantId, matchedEntryId: null },
+        data: { matchedEntryId: entryId, matchedAt: new Date() },
+      });
+      if (updated.count !== 1) throw new BadRequestException('流水状态已变化,请刷新后重试');
+      return tx.statementLine.findUniqueOrThrow({ where: { id: lineId } });
+    }, { isolationLevel: 'Serializable' });
   }
 
   /** 余额调节表 */

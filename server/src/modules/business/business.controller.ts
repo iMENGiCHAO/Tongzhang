@@ -496,6 +496,13 @@ export class BusinessController {
     return this.fund.autoMatch(tenantId, dto.accountId);
   }
 
+  @Post('fund/reconciliations/match-preview')
+  @HttpCode(200)
+  @Perm('fund:manage')
+  matchPreview(@CurrentTid() tenantId: number, @Body() dto: { accountId: number }) {
+    return this.fund.matchPreview(tenantId, dto.accountId);
+  }
+
   @Post('fund/reconciliations/manual-match')
   @HttpCode(200)
   @Perm('fund:manage')

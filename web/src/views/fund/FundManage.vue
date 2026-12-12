@@ -155,7 +155,7 @@
           </el-select>
           <el-button type="primary" :icon="Search" :disabled="!reconAccountId" @click="loadReconciliation">查询</el-button>
           <el-button :icon="Upload" :disabled="!reconAccountId" @click="openImportDialog">导入对账单</el-button>
-          <el-button type="warning" :icon="MagicStick" :disabled="!reconAccountId" @click="doAutoMatch">自动勾兑</el-button>
+          <el-button type="primary" :icon="MagicStick" :loading="previewLoading" :disabled="!reconAccountId" @click="doMatchPreview">匹配预览</el-button>
         </FilterBar>
 
         <div v-loading="reconLoading" class="recon-body">
@@ -243,10 +243,90 @@
       </template>
     </el-dialog>
 
+    <!-- 银行流水匹配预览:预览不落库,确认单条建议后才勾兑 -->
+    <el-dialog v-model="previewVisible" title="银行流水匹配预览" width="min(96vw, 1120px)" destroy-on-close>
+      <el-alert type="info" :closable="false" class="preview-tip">
+        预览不会修改账务。仅唯一候选可确认;多个候选或无候选的流水请人工核对。
+      </el-alert>
+      <div v-if="preview?.summary" class="preview-summary">
+        <el-tag type="success">唯一建议 {{ preview.summary.suggested }}</el-tag>
+        <el-tag type="warning">多个候选 {{ preview.summary.ambiguous }}</el-tag>
+        <el-tag type="info">无候选 {{ preview.summary.unmatched }}</el-tag>
+      </div>
+      <el-table class="desktop-match-table" v-loading="previewLoading" :data="preview?.list || []" row-key="lineId" max-height="540">
+        <el-table-column label="日期" width="112">
+          <template #default="{ row }"><span class="num-mono">{{ fmtDate(row.date) }}</span></template>
+        </el-table-column>
+        <el-table-column prop="memo" label="流水摘要" min-width="150" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.memo || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="金额" width="130" align="right">
+          <template #default="{ row }"><span class="num-cell" :class="{ 'text-danger': toNum(row.amount) < 0 }">¥ {{ fmtMoney(row.amount) }}</span></template>
+        </el-table-column>
+        <el-table-column label="匹配依据" min-width="230">
+          <template #default="{ row }">
+            <template v-if="row.candidates?.length">
+              <div v-for="candidate in row.candidates" :key="candidate.entryId" class="candidate-line">
+                {{ candidate.voucherWord || '记' }}-{{ candidate.voucherNo }} · {{ candidate.summary }} · 相差 {{ candidate.dayDiff }} 天
+              </div>
+            </template>
+            <span v-else class="muted">{{ row.reason }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="105">
+          <template #default="{ row }">
+            <el-tag :type="previewStatusType(row.status)" effect="plain">{{ previewStatusText(row.status) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="125" fixed="right">
+          <template #default="{ row }">
+            <el-button
+              v-if="row.status === 'suggested'"
+              class="confirm-match"
+              type="primary"
+              size="small"
+              :loading="confirmingLineId === row.lineId"
+              @click="confirmSuggestion(row)"
+            >确认勾兑</el-button>
+            <span v-else class="muted">人工核对</span>
+          </template>
+        </el-table-column>
+        <template #empty><EmptyState title="没有待匹配流水" description="当前账户的流水均已完成勾兑" /></template>
+      </el-table>
+      <div class="mobile-match-list" v-loading="previewLoading">
+        <article v-for="row in preview?.list || []" :key="row.lineId" class="mobile-match-card">
+          <header>
+            <time class="num-mono">{{ fmtDate(row.date) }}</time>
+            <el-tag :type="previewStatusType(row.status)" effect="plain">{{ previewStatusText(row.status) }}</el-tag>
+          </header>
+          <p class="mobile-match-memo">{{ row.memo || '无摘要' }}</p>
+          <div class="mobile-match-amount num-cell" :class="{ 'text-danger': toNum(row.amount) < 0 }">¥ {{ fmtMoney(row.amount) }}</div>
+          <div class="mobile-match-evidence">
+            <template v-if="row.candidates?.length">
+              <div v-for="candidate in row.candidates" :key="candidate.entryId">
+                {{ candidate.voucherWord || '记' }}-{{ candidate.voucherNo }} · {{ candidate.summary }} · 相差 {{ candidate.dayDiff }} 天
+              </div>
+            </template>
+            <span v-else>{{ row.reason }}</span>
+          </div>
+          <el-button
+            v-if="row.status === 'suggested'"
+            class="confirm-match"
+            type="primary"
+            :loading="confirmingLineId === row.lineId"
+            @click="confirmSuggestion(row)"
+          >确认勾兑</el-button>
+          <span v-else class="mobile-manual-note">需人工核对</span>
+        </article>
+        <EmptyState v-if="!(preview?.list || []).length" title="没有待匹配流水" description="当前账户的流水均已完成勾兑" />
+      </div>
+      <template #footer><el-button @click="previewVisible = false">关闭</el-button></template>
+    </el-dialog>
+
     <!-- 导入对账单 -->
     <el-dialog v-model="importVisible" title="导入银行对账单(CSV)" width="min(92vw, 640px)" destroy-on-close>
       <el-alert type="info" :closable="false" class="import-tip">
-        CSV 格式:日期,金额,摘要;收入为正、支出为负,首行表头忽略。
+        标准 CSV 表头:日期,金额,摘要(或 date,amount,memo)。收入为正、支出为负;支持引号内逗号,最多 10000 行,重复流水自动跳过。
       </el-alert>
       <el-input v-model="statementCsv" type="textarea" :rows="8" :placeholder="STATEMENT_PLACEHOLDER" />
       <template #footer>
@@ -263,7 +343,7 @@ import dayjs from 'dayjs'
 import { ElMessage, ElMessageBox, FormInstance, FormRules } from 'element-plus'
 import {
   fundAccounts, fundSaveAccount, fundJournals,
-  fundStatementImport, fundAutoMatch, fundReconciliation, subjectTree,
+  fundStatementImport, fundMatchPreview, fundManualMatch, fundReconciliation, subjectTree,
 } from '@/api/modules'
 import { fmtDate, fmtMoney, toNum } from '@/utils/format'
 import { exportExcel } from '@/utils/exporter'
@@ -434,16 +514,39 @@ async function loadReconciliation() {
   } catch { /* 拦截器已提示 */ } finally { reconLoading.value = false }
 }
 
-async function doAutoMatch() {
+const previewVisible = ref(false)
+const previewLoading = ref(false)
+const preview = ref<any>(null)
+const confirmingLineId = ref<number | null>(null)
+
+function previewStatusType(status: string) {
+  return status === 'suggested' ? 'success' : status === 'ambiguous' ? 'warning' : 'info'
+}
+
+function previewStatusText(status: string) {
+  return status === 'suggested' ? '唯一建议' : status === 'ambiguous' ? '多个候选' : '无候选'
+}
+
+async function doMatchPreview() {
   if (!reconAccountId.value) return
+  previewLoading.value = true
   try {
-    await ElMessageBox.confirm('自动勾兑将按日期与金额匹配日记账和对账单流水,是否继续?', '自动勾兑', { type: 'warning' })
+    preview.value = await fundMatchPreview(reconAccountId.value)
+    previewVisible.value = true
+  } catch { /* 拦截器已提示 */ } finally { previewLoading.value = false }
+}
+
+async function confirmSuggestion(row: any) {
+  if (row.status !== 'suggested' || !row.suggestedEntryId) return
+  try {
+    await ElMessageBox.confirm(`确认将「${row.memo || '该流水'}」与候选分录勾兑?`, '人工确认', { type: 'warning' })
   } catch { return }
+  confirmingLineId.value = row.lineId
   try {
-    const res: any = await fundAutoMatch(reconAccountId.value)
-    ElMessage.success(`勾兑成功 ${toNum(res?.matched)} 笔`)
-    loadReconciliation()
-  } catch { /* 拦截器已提示 */ }
+    await fundManualMatch(row.lineId, row.suggestedEntryId)
+    ElMessage.success('勾兑已确认')
+    await Promise.all([doMatchPreview(), loadReconciliation()])
+  } catch { /* 拦截器已提示 */ } finally { confirmingLineId.value = null }
 }
 
 const STATEMENT_PLACEHOLDER = '日期,金额,摘要\n2024-07-01,5000,收款\n2024-07-03,-1200,付款'
@@ -459,7 +562,7 @@ async function submitStatementImport() {
   importing.value = true
   try {
     const res: any = await fundStatementImport(reconAccountId.value as number, statementCsv.value)
-    ElMessage.success(`对账单导入成功 ${toNum(res?.imported)} 条`)
+    ElMessage.success(`新增 ${toNum(res?.imported)} 条,跳过重复 ${toNum(res?.duplicates)} 条`)
     importVisible.value = false
     loadReconciliation()
   } catch { /* 拦截器已提示 */ } finally { importing.value = false }
@@ -538,7 +641,7 @@ onMounted(async () => {
   color: var(--fm-text-2);
 }
 .account-tile.active .acc-code-tag { background: var(--fm-brand-50); color: var(--fm-brand-600); }
-html.dark .account-tile.active .acc-code-tag { background: rgba(99,102,241,0.2); color: var(--fm-brand-300); }
+html.dark .account-tile.active .acc-code-tag { background: rgba(14, 138, 114,0.2); color: var(--fm-brand-300); }
 .acc-name { font-weight: 600; font-size: 14px; color: var(--fm-text-1); margin-bottom: 4px; }
 .acc-line { color: var(--fm-text-3); font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .acc-line.mono { font-family: var(--fm-font-mono); font-size: 11px; }
@@ -607,7 +710,7 @@ html.dark .fund-filter { background: transparent; }
 .recon-body { padding: 0 24px 24px; }
 .recon-summary {
   background: var(--fm-gradient-brand-soft);
-  border: 1px solid rgba(99,102,241,0.2);
+  border: 1px solid rgba(14, 138, 114,0.2);
   border-radius: var(--fm-radius-md);
   padding: 18px 20px;
   margin-bottom: 18px;
@@ -653,4 +756,21 @@ html.dark .summary-head { color: var(--fm-brand-300); }
 }
 
 .import-tip { margin-bottom: 14px; }
+
+/* 匹配预览在窄屏改为完整卡片,不挤压桌面表格或用固定列遮住摘要。 */
+.mobile-match-list { display: none; }
+.preview-tip { margin-bottom: 12px; }
+.preview-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.candidate-line + .candidate-line { margin-top: 4px; }
+@media (max-width: 767px) {
+  .desktop-match-table { display: none; }
+  .mobile-match-list { display: flex; flex-direction: column; gap: 12px; max-height: 55vh; overflow-y: auto; }
+  .mobile-match-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--fm-border); border-radius: var(--fm-radius-sm); background: var(--fm-bg-elevated); }
+  .mobile-match-card header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .mobile-match-memo { margin: 0; color: var(--fm-text-1); font-size: 14px; font-weight: 600; line-height: 1.55; overflow-wrap: anywhere; }
+  .mobile-match-amount { font-size: 20px; font-weight: 700; text-align: right; }
+  .mobile-match-evidence { color: var(--fm-text-2); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+  .mobile-match-card .confirm-match { width: 100%; min-height: 40px; }
+  .mobile-manual-note { color: var(--fm-text-3); font-size: 12px; text-align: center; }
+}
 </style>

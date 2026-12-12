@@ -202,7 +202,7 @@ function renderTrend(trend: TrendRow[]) {
   trendChart = trendChart || echarts.init(trendRef.value)
   const months = trend.map((t) => t.month)
   trendChart.setOption({
-    color: ['#6366f1', '#f59e0b'],
+    color: ['#0d7f68', '#b45309'],
     backgroundColor: 'transparent',
     tooltip: {
       trigger: 'axis',
@@ -247,13 +247,13 @@ function renderTrend(trend: TrendRow[]) {
         smooth: true,
         symbolSize: 6,
         symbol: 'circle',
-        lineStyle: { width: 2.5, color: '#6366f1' },
-        itemStyle: { color: '#6366f1', borderColor: chartSurfaceColor.value, borderWidth: 2 },
+        lineStyle: { width: 2.5, color: '#0d7f68' },
+        itemStyle: { color: '#0d7f68', borderColor: chartSurfaceColor.value, borderWidth: 2 },
         data: trend.map((t) => Number(t.revenue)),
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(99,102,241,0.28)' },
-            { offset: 1, color: 'rgba(99,102,241,0.00)' },
+            { offset: 0, color: 'rgba(14, 138, 114,0.28)' },
+            { offset: 1, color: 'rgba(14, 138, 114,0.00)' },
           ]),
         },
       },
@@ -263,8 +263,8 @@ function renderTrend(trend: TrendRow[]) {
         smooth: true,
         symbolSize: 6,
         symbol: 'circle',
-        lineStyle: { width: 2.5, color: '#f59e0b' },
-        itemStyle: { color: '#f59e0b', borderColor: chartSurfaceColor.value, borderWidth: 2 },
+        lineStyle: { width: 2.5, color: '#b45309' },
+        itemStyle: { color: '#b45309', borderColor: chartSurfaceColor.value, borderWidth: 2 },
         data: trend.map((t) => Number(t.expense)),
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -318,8 +318,8 @@ function renderTop(topExpenses: ExpenseRow[]) {
         itemStyle: {
           borderRadius: [0, 8, 8, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-            { offset: 0, color: '#a5b4fc' },
-            { offset: 1, color: '#6366f1' },
+            { offset: 0, color: '#6ee7bb' },
+            { offset: 1, color: '#0d7f68' },
           ]),
         },
         label: {
@@ -572,7 +572,7 @@ onBeforeUnmount(() => {
 }
 
 /* tone 调色板 */
-.tone-brand   { --tone-color: var(--fm-brand-600);  --tone-bg: rgba(99,102,241,0.10);  --tone-border: rgba(99,102,241,0.30);  --tone-glow: rgba(99,102,241,0.25); }
+.tone-brand   { --tone-color: var(--fm-brand-600);  --tone-bg: rgba(14, 138, 114,0.10);  --tone-border: rgba(14, 138, 114,0.30);  --tone-glow: rgba(14, 138, 114,0.25); }
 .tone-warning { --tone-color: var(--fm-warning-ink); --tone-bg: var(--fm-warning-soft);  --tone-border: rgba(245,158,11,0.30);  --tone-glow: rgba(245,158,11,0.25); }
 .tone-success { --tone-color: var(--fm-success-ink); --tone-bg: var(--fm-success-soft);  --tone-border: rgba(16,185,129,0.30);  --tone-glow: rgba(16,185,129,0.25); }
 .tone-danger  { --tone-color: var(--fm-danger-ink);  --tone-bg: var(--fm-danger-soft);   --tone-border: rgba(239,68,68,0.30);   --tone-glow: rgba(239,68,68,0.25); }

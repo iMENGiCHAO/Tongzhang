@@ -11,6 +11,8 @@ export interface UserStateEntry {
   status: number
   isSuper: boolean
   perms: string[]
+  /** 当前仍被授权的账套;守卫据此拒绝已撤销账套的旧令牌 */
+  tenantIds: number[]
   exp: number
 }
 
@@ -56,6 +58,7 @@ export class UserStateCache {
             status: true,
             isSuper: true,
             userRoles: { select: { role: { select: { permissions: true } } } },
+            userTenants: { select: { tenantId: true } },
           },
         })
         if (!u) return null
@@ -63,6 +66,7 @@ export class UserStateCache {
           status: u.status,
           isSuper: u.isSuper,
           perms: [...new Set(u.userRoles.flatMap((ur: any) => ur.role.permissions))],
+          tenantIds: [...new Set((u.userTenants ?? []).map((ut: any) => ut.tenantId))],
           exp: Date.now() + this.TTL_MS,
         }
         if ((this.generations.get(userId) ?? 0) === generation) {

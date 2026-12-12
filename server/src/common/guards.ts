@@ -42,6 +42,10 @@ export class JwtAuthGuard implements CanActivate {
     if (!token) throw new UnauthorizedException({ code: ERR.UNAUTHORIZED, message: '未登录或令牌缺失', data: null });
     try {
       const payload = await jwt.verifyAsync(token);
+      // 令牌用途检查:refresh token 不得作为访问凭证
+      if ((payload as { typ?: string }).typ !== 'access') {
+        throw new Error('wrong token type');
+      }
       // 黑名单检查:已主动登出(jti 已被 revoke)的 token 一律拒绝
       const jti = (payload as { jti?: string }).jti;
       if (jti && TokenBlacklist.isRevoked(jti)) {
@@ -66,6 +70,15 @@ export class JwtAuthGuard implements CanActivate {
         }
         (payload as SessionUser).perms = st.perms;
         (payload as SessionUser).isSuper = st.isSuper;
+        // 账套成员撤销立即生效:令牌里的 tid 必须仍在当前授权范围内
+        const tid = (payload as { tid?: number }).tid;
+        if (!st.isSuper && typeof tid === 'number' && !st.tenantIds.includes(tid)) {
+          throw new UnauthorizedException({
+            code: ERR.UNAUTHORIZED,
+            message: '当前账套的访问权限已被撤销,请重新登录',
+            data: null,
+          });
+        }
       }
       req.user = payload as SessionUser;
       return true;

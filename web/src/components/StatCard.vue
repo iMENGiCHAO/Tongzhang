@@ -3,7 +3,7 @@
   <div class="stat-card" :class="[`tone-${tone}`]">
     <div class="stat-head">
       <div class="stat-icon">
-        <el-icon v-if="icon" :size="20"><component :is="icon" /></el-icon>
+        <el-icon v-if="icon" :size="18"><component :is="icon" /></el-icon>
         <slot v-else name="icon" />
       </div>
       <div v-if="trend" class="stat-trend" :class="trendClass">
@@ -63,23 +63,14 @@ const trendClass = computed(() => {
   background: var(--fm-bg-elevated);
   border: 1px solid var(--fm-border-soft);
   border-radius: var(--fm-radius-md);
-  padding: 20px 22px 22px;
+  padding: 18px 20px;
   box-shadow: var(--fm-shadow-sm);
   transition: all var(--fm-dur-base) var(--fm-ease);
   overflow: hidden;
   isolation: isolate;
 }
-.stat-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(135deg, var(--tone-bg) 0%, transparent 60%);
-  opacity: 0.6;
-  z-index: -1;
-  transition: opacity var(--fm-dur-base) var(--fm-ease);
-}
 .stat-card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
   box-shadow: var(--fm-shadow-card-hover);
   border-color: var(--tone-border);
 }
@@ -89,11 +80,11 @@ const trendClass = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 .stat-icon {
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--fm-radius-sm);
   display: inline-flex;
   align-items: center;
@@ -137,7 +128,7 @@ const trendClass = computed(() => {
   margin-right: 2px;
 }
 .stat-num {
-  font-size: 30px;
+  font-size: 26px;
   font-weight: 700;
   font-family: var(--fm-font-num);
   font-variant-numeric: tabular-nums;
@@ -166,10 +157,10 @@ const trendClass = computed(() => {
 }
 .stat-glow {
   position: absolute;
-  right: -40px;
-  bottom: -40px;
-  width: 120px;
-  height: 120px;
+  right: -32px;
+  bottom: -32px;
+  width: 100px;
+  height: 100px;
   border-radius: 50%;
   background: var(--tone-glow);
   filter: blur(40px);
@@ -180,8 +171,8 @@ const trendClass = computed(() => {
 .stat-card:hover .stat-glow { opacity: 0.7; }
 
 /* tone 调色板 */
-.tone-brand   { --tone-color: var(--fm-brand-600);  --tone-bg: rgba(99,102,241,0.10);  --tone-border: rgba(99,102,241,0.35);  --tone-glow: rgba(99,102,241,0.25); }
-.tone-violet  { --tone-color: var(--fm-violet-600); --tone-bg: rgba(139,92,246,0.10);  --tone-border: rgba(139,92,246,0.35);  --tone-glow: rgba(139,92,246,0.25); }
+.tone-brand   { --tone-color: var(--fm-brand-600);  --tone-bg: rgba(14, 138, 114,0.10);  --tone-border: rgba(14, 138, 114,0.35);  --tone-glow: rgba(14, 138, 114,0.25); }
+.tone-violet  { --tone-color: var(--fm-violet-600); --tone-bg: rgba(18, 163, 131,0.10);  --tone-border: rgba(18, 163, 131,0.35);  --tone-glow: rgba(18, 163, 131,0.25); }
 .tone-blue    { --tone-color: var(--fm-blue-500);   --tone-bg: rgba(59,130,246,0.10);  --tone-border: rgba(59,130,246,0.35);  --tone-glow: rgba(59,130,246,0.25); }
 .tone-success { --tone-color: var(--fm-success);    --tone-bg: var(--fm-success-soft);  --tone-border: rgba(16,185,129,0.35);  --tone-glow: rgba(16,185,129,0.25); }
 .tone-warning { --tone-color: var(--fm-warning);    --tone-bg: var(--fm-warning-soft);  --tone-border: rgba(245,158,11,0.35);  --tone-glow: rgba(245,158,11,0.25); }

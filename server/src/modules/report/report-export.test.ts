@@ -53,7 +53,7 @@ test('资产负债表 xlsx:按「资产 | 负债及权益」左右对照导出�
     }),
   }
   const controller = new ReportController(reports as any, {} as any, prisma)
-  const { grid, wb } = await exportGrid((res) => controller.balanceSheet(1, '7', 'xlsx', res), '资产负债表')
+  const { grid, wb } = await exportGrid((res) => controller.balanceSheet(1, '7', undefined, 'xlsx', res), '资产负债表')
   assert.equal(wb.creator, COMPANY)
   assert.equal(t(grid[0]?.[1]), '资产项目')
   assert.equal(t(grid[0]?.[3]), '负债及权益项目')
@@ -72,6 +72,26 @@ test('资产负债表 xlsx:按「资产 | 负债及权益」左右对照导出�
   assert.equal(grid[3]?.[2], 3000.5)
 })
 
+test('资产负债表 xlsx:compare 开启时左右两侧均带上期与差异列', async () => {
+  const reports = {
+    resolveSeq: async () => ({ seq: 202601, year: 2026, month: 1, periodId: 7 }),
+    buildReport: async (_tid: number, _code: string, seq: number) => ({
+      rows: [
+        { rowKey: 'cash', rowName: '货币资金', indent: 1, bold: false, periodValue: seq === 202601 ? 1000 : 800, ytdValue: 0 },
+        { rowKey: 'total_asset', rowName: '资产总计', indent: 0, bold: true, periodValue: seq === 202601 ? 1000 : 800, ytdValue: 0 },
+        { rowKey: 'ap', rowName: '应付账款', indent: 1, bold: false, periodValue: seq === 202601 ? 600 : 500, ytdValue: 0 },
+      ],
+      balanceCheck: { balanced: true, asset: 1000, liabilityEquity: 1000 },
+    }),
+  }
+  const controller = new ReportController(reports as any, {} as any, prisma)
+  const { grid } = await exportGrid((res) => controller.balanceSheet(1, '7', 'yoy', 'xlsx', res), '资产负债表')
+  assert.equal(t(grid[0]?.[3]), '上期余额')
+  assert.equal(t(grid[0]?.[4]), '差异额')
+  assert.equal(grid[1]?.[3], 800)
+  assert.equal(grid[1]?.[4], 200)
+})
+
 test('利润表 xlsx:导出项目/本期金额/本年累计真实行', async () => {
   const reports = {
     resolveSeq: async () => ({ seq: 202602, year: 2026, month: 2, periodId: 8 }),
@@ -85,7 +105,7 @@ test('利润表 xlsx:导出项目/本期金额/本年累计真实行', async () 
     }),
   }
   const controller = new ReportController(reports as any, {} as any, prisma)
-  const { grid } = await exportGrid((res) => controller.income(1, '8', undefined, 'xlsx', res), '利润表')
+  const { grid } = await exportGrid((res) => controller.income(1, '8', undefined, undefined, 'xlsx', res), '利润表')
   assert.equal(t(grid[0]?.[1]), '项目')
   assert.equal(t(grid[0]?.[2]), '本期金额')
   assert.equal(t(grid[0]?.[3]), '本年累计')
@@ -98,6 +118,24 @@ test('利润表 xlsx:导出项目/本期金额/本年累计真实行', async () 
   assert.equal(t(grid[3]?.[1]), '四、净利润')
   assert.equal(grid[3]?.[2], 12000)
   assert.equal(grid[3]?.[3], 40000)
+})
+
+test('利润表 xlsx:compare 开启时导出与页面同源的对比列', async () => {
+  const reports = {
+    resolveSeq: async () => ({ seq: 202602, year: 2026, month: 2, periodId: 8 }),
+    buildReport: async (_tid: number, _code: string, seq: number) => ({
+      rows: [{ rowKey: 'revenue', rowName: '一、营业收入', indent: 0, bold: true, periodValue: seq === 202602 ? 50000 : 40000, ytdValue: 0 }],
+      balanceCheck: null,
+    }),
+  }
+  const controller = new ReportController(reports as any, {} as any, prisma)
+  const { grid } = await exportGrid((res) => controller.income(1, '8', undefined, 'yoy', 'xlsx', res), '利润表')
+  assert.equal(t(grid[0]?.[4]), '对比期')
+  assert.equal(t(grid[0]?.[5]), '差异额')
+  assert.equal(t(grid[0]?.[6]), '差异率')
+  assert.equal(grid[1]?.[4], 40000)
+  assert.equal(grid[1]?.[5], 10000)
+  assert.equal(t(grid[1]?.[6]), '25.0%')
 })
 
 test('科目余额表 xlsx:导出 list 期初/本期/期末真实行与合计行', async () => {

@@ -394,7 +394,7 @@ onMounted(load)
   padding: 2px 10px;
   border-radius: var(--fm-radius-pill);
 }
-.type-customer { background: rgba(99,102,241,0.10); color: var(--fm-brand-600); }
+.type-customer { background: rgba(14, 138, 114,0.10); color: var(--fm-brand-600); }
 .type-supplier { background: var(--fm-warning-soft); color: var(--fm-warning-ink); }
 html.dark .type-customer { color: var(--fm-brand-300); }
 
@@ -427,7 +427,7 @@ html.dark .type-customer { color: var(--fm-brand-300); }
   font-family: inherit;
   margin: 0 2px;
 }
-.action-btn:hover { color: var(--fm-brand-600); border-color: var(--fm-brand-300); background: rgba(99,102,241,0.04); }
+.action-btn:hover { color: var(--fm-brand-600); border-color: var(--fm-brand-300); background: rgba(14, 138, 114,0.04); }
 .action-btn.danger:hover { color: var(--fm-danger); border-color: rgba(239,68,68,0.4); background: var(--fm-danger-soft); }
 
 .pager {

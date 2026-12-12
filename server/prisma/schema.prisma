@@ -99,6 +99,7 @@ model Tenant {
   partners   Partner[]
   vouchers   Voucher[]
   userTenants UserTenant[]
+  periodBalances PeriodBalance[]
 }
 
 model Period {
@@ -112,6 +113,7 @@ model Period {
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id])
   vouchers Voucher[]
+  periodBalances PeriodBalance[]
 
   @@unique([tenantId, year, month])
   @@index([tenantId, status])
@@ -139,6 +141,7 @@ model Subject {
 
   entries        VoucherEntry[]
   initialBalance InitialBalance[]
+  periodBalances PeriodBalance[]
   bankAccounts   BankAccount[]
   fixedAssets    FixedAsset[]
   arapSettleBills ArapBill[] @relation("billSettleSubject")
@@ -331,6 +334,27 @@ model InitialBalance {
   @@index([tenantId, subjectId])
 }
 
+/// 期间余额快照:结账时把「截至该期间的累计借贷」按科目物化下来。
+/// 报表读取改为「最近快照 + 其后未结账期间的窗口聚合」,避免每次全量扫 100 万分录。
+/// 安全性前提:已结账期间(status=2)的凭证不可变,故快照在反结账前始终成立。
+model PeriodBalance {
+  id        Int      @id @default(autoincrement())
+  tenantId  Int
+  periodId  Int
+  subjectId Int
+  debit     Decimal  @default(0) @db.Decimal(18, 2)
+  credit    Decimal  @default(0) @db.Decimal(18, 2)
+  createdAt DateTime @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  period  Period  @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  /// 同一期间同一科目只能有一行(物化是「先删后写」,该键同时兜底防重复)
+  @@unique([tenantId, periodId, subjectId])
+  @@index([tenantId, periodId])
+}
+
 // ==================== 凭证 ====================
 
 model Voucher {
@@ -395,6 +419,9 @@ model VoucherEntry {
 
   @@index([voucherId])
   @@index([subjectId])
+  // 容量加固:明细账/科目发生额按 subjectId 定位分录后再按主键取凭证。
+  // 只有单列索引时优化器常误选「全表扫 Voucher 再逐行回查分录」。
+  @@index([subjectId, voucherId])
 }
 
 model Attachment {
@@ -646,3 +673,65 @@ model ReportFormula {
 
   @@unique([reportCode, rowKey])
 }
+
+// ==================== 通知补件中心 ====================
+
+model Notification {
+  id          Int       @id @default(autoincrement())
+  tenantId    Int
+  userId      Int       // 接收人
+  type        String    // voucher_pending / claim_need_doc / arap_overdue / bank_unmatched ...
+  title       String
+  body        String
+  deepLink    String?   // 白名单路由
+  entityType  String?   // voucher / expense_claim / arap_bill / statement_line ...
+  entityId    Int?
+  assigneeId  Int?      // 责任人
+  dueAt       DateTime?
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, userId, readAt])
+  @@index([tenantId, entityType, entityId])
+}
+
+// ==================== 声明式规则引擎 ====================
+
+model AutomationRule {
+  id         Int      @id @default(autoincrement())
+  tenantId   Int
+  code       String
+  name       String
+  version    Int      @default(1)
+  definition Json
+  enabled    Boolean  @default(true)
+  priority   Int      @default(0)
+  nextRunAt  DateTime?
+  createdAt  DateTime @default(now())
+
+  runs AutomationRun[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, enabled])
+}
+
+model AutomationRun {
+  id           Int      @id @default(autoincrement())
+  tenantId     Int
+  ruleId       Int
+  version      Int
+  periodKey    String
+  status       String   // success | failed
+  inputSummary Json?
+  result       Json?
+  error        String?
+  retryCount   Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  rule AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, ruleId, version, periodKey])
+  @@index([tenantId, ruleId, createdAt])
+}
+
+

@@ -580,8 +580,8 @@ onMounted(() => {
 .phase-banner .phase-meta .meta-row b { font-weight: 600; }
 .phase-banner.phase-draft { background: linear-gradient(135deg, rgba(148,163,184,0.10), rgba(148,163,184,0.04)); border-color: rgba(148,163,184,0.25); color: var(--fm-text-2); }
 .phase-banner.phase-draft .phase-icon { background: rgba(148,163,184,0.15); color: var(--fm-text-2); }
-.phase-banner.phase-in-progress { background: linear-gradient(135deg, rgba(99,102,241,0.10), rgba(59,130,246,0.05)); border-color: rgba(99,102,241,0.25); color: var(--fm-brand-700); }
-.phase-banner.phase-in-progress .phase-icon { background: rgba(99,102,241,0.15); color: var(--fm-brand-600); }
+.phase-banner.phase-in-progress { background: linear-gradient(135deg, rgba(14, 138, 114,0.10), rgba(59,130,246,0.05)); border-color: rgba(14, 138, 114,0.25); color: var(--fm-brand-700); }
+.phase-banner.phase-in-progress .phase-icon { background: rgba(14, 138, 114,0.15); color: var(--fm-brand-600); }
 .phase-banner.phase-finished { background: linear-gradient(135deg, rgba(16,185,129,0.12), rgba(34,197,94,0.05)); border-color: rgba(16,185,129,0.30); color: #047857; }
 .phase-banner.phase-finished .phase-icon { background: rgba(16,185,129,0.18); color: #047857; }
 .phase-banner.phase-rejected { background: linear-gradient(135deg, rgba(239,68,68,0.10), rgba(239,68,68,0.04)); border-color: rgba(239,68,68,0.25); color: var(--fm-danger-ink); }
@@ -590,8 +590,8 @@ onMounted(() => {
 .phase-banner.phase-withdrawn .phase-icon { background: rgba(245,158,11,0.15); color: #b45309; }
 html.dark .phase-banner.phase-finished { color: #34d399; }
 html.dark .phase-banner.phase-finished .phase-icon { color: #34d399; }
-html.dark .phase-banner.phase-in-progress { color: #a5b4fc; }
-html.dark .phase-banner.phase-in-progress .phase-icon { color: #a5b4fc; }
+html.dark .phase-banner.phase-in-progress { color: #6ee7bb; }
+html.dark .phase-banner.phase-in-progress .phase-icon { color: #6ee7bb; }
 .filter-meta { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--fm-text-3); font-weight: 500; }
 .filter-meta.pending {
   color: var(--fm-warning);
@@ -619,7 +619,7 @@ html.dark .phase-banner.phase-in-progress .phase-icon { color: #a5b4fc; }
   font-weight: 500;
   padding: 2px 8px;
   border-radius: var(--fm-radius-pill);
-  background: rgba(99,102,241,0.10);
+  background: rgba(14, 138, 114,0.10);
   color: var(--fm-brand-600);
 }
 html.dark .dept-pill { color: var(--fm-brand-300); }
@@ -650,7 +650,7 @@ html.dark .dept-pill { color: var(--fm-brand-300); }
 .status-pill.pill-warning { background: var(--fm-warning-soft); color: var(--fm-warning-ink); }
 .status-pill.pill-danger { background: var(--fm-danger-soft); color: var(--fm-danger-ink); }
 .status-pill.pill-info { background: rgba(148,163,184,0.15); color: var(--fm-text-2); }
-.status-pill.pill-primary { background: rgba(99,102,241,0.10); color: var(--fm-brand-600); }
+.status-pill.pill-primary { background: rgba(14, 138, 114,0.10); color: var(--fm-brand-600); }
 html.dark .status-pill.pill-primary { color: var(--fm-brand-300); }
 
 .node-text { color: var(--fm-text-3); font-size: 11px; line-height: 1.4; margin-top: 4px; }
@@ -668,7 +668,7 @@ html.dark .status-pill.pill-primary { color: var(--fm-brand-300); }
   transition: all var(--fm-dur-base) var(--fm-ease);
   font-family: inherit;
 }
-.action-btn:hover { color: var(--fm-brand-600); border-color: var(--fm-brand-300); background: rgba(99,102,241,0.04); }
+.action-btn:hover { color: var(--fm-brand-600); border-color: var(--fm-brand-300); background: rgba(14, 138, 114,0.04); }
 .action-btn.success:hover { color: var(--fm-success); border-color: rgba(16,185,129,0.4); background: var(--fm-success-soft); }
 .action-btn.danger:hover { color: var(--fm-danger); border-color: rgba(239,68,68,0.4); background: var(--fm-danger-soft); }
 .action-btn.warn:hover { color: var(--fm-warning); border-color: rgba(245,158,11,0.4); background: var(--fm-warning-soft); }
@@ -701,7 +701,7 @@ html.dark .status-pill.pill-primary { color: var(--fm-brand-300); }
 .flow-node.passed .node-label { color: var(--fm-text-1); }
 .flow-node.active .node-circle {
   background: var(--fm-brand-500); border-color: var(--fm-brand-500); color: #fff;
-  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.15); animation: pulse 2s ease-in-out infinite;
+  box-shadow: 0 0 0 4px rgba(14, 138, 114, 0.15); animation: pulse 2s ease-in-out infinite;
 }
 .flow-node.active .node-label { color: var(--fm-brand-600); font-weight: 700; }
 .flow-node.active .node-sub { color: var(--fm-brand-500); opacity: 1; }
@@ -711,7 +711,7 @@ html.dark .status-pill.pill-primary { color: var(--fm-brand-300); }
 .flow-node.rejected .node-circle { background: var(--fm-danger-soft); border-color: var(--fm-danger); color: var(--fm-danger); animation: shake 0.5s ease-in-out; }
 .flow-node.rejected .node-label { color: var(--fm-danger-ink); font-weight: 700; }
 .flow-node.pending .node-circle { background: var(--fm-bg-muted); border-color: var(--fm-border-soft); color: var(--fm-text-3); }
-@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.15); } 50% { box-shadow: 0 0 0 8px rgba(99, 102, 241, 0.05); } }
+@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 4px rgba(14, 138, 114, 0.15); } 50% { box-shadow: 0 0 0 8px rgba(14, 138, 114, 0.05); } }
 @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 .flow-branch { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 10px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; }
 .flow-branch-rejected { background: rgba(239, 68, 68, 0.08); color: var(--fm-danger-ink); border: 1px solid rgba(239, 68, 68, 0.20); }

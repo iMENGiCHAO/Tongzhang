@@ -55,7 +55,7 @@ defineProps<{
 }
 .section-card.is-brand {
   background: var(--fm-gradient-brand-soft);
-  border-color: rgba(99,102,241,0.25);
+  border-color: rgba(14, 138, 114,0.25);
 }
 
 .section-head {
@@ -63,7 +63,7 @@ defineProps<{
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--fm-space-3);
-  padding: 20px 24px 14px;
+  padding: 16px 20px 12px;
   border-bottom: 1px solid var(--fm-border-soft);
 }
 .section-card.is-padless .section-head { padding-bottom: 16px; }
@@ -75,7 +75,7 @@ defineProps<{
 .section-icon { color: var(--fm-text-3); }
 .section-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--fm-text-1);
   letter-spacing: -0.01em;
@@ -93,5 +93,6 @@ defineProps<{
   flex-shrink: 0;
 }
 .section-body { padding: 20px 24px 24px; }
+.section-body { padding: 18px 20px 20px; }
 .section-card.is-padless .section-body { padding: 0; }
 </style>

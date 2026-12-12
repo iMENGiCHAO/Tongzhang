@@ -126,7 +126,8 @@ export class SystemService {
     const isSuperChange = actor.isSuper ? dto.isSuper : undefined;
     const statusChanged = dto.status !== undefined && dto.status !== user.status;
     const isSuperChanged = isSuperChange !== undefined && isSuperChange !== user.isSuper;
-    const shouldInvalidate = statusChanged || isSuperChanged || dto.roleIds !== undefined;
+    // tenantIds 变化同样必须失效:否则被移出账套的用户仍可持旧令牌访问
+    const shouldInvalidate = statusChanged || isSuperChanged || dto.roleIds !== undefined || dto.tenantIds !== undefined;
     // A8:状态/角色/超管身份变化后立即失效用户态缓存;必须在事务成功提交后执行。
     const result = await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
@@ -396,6 +397,18 @@ export class SystemService {
     };
   }
 
+  /**
+   * 报销审批规则(只读、最小暴露)。
+   * 员工/出纳/老板需要在报销页看到「多少金额需总经理审批」,
+   * 但完整参数接口只对 md:manage/system:user 开放,因此单独提供仅含阈值的端点。
+   */
+  async getExpenseRule(tenantId: number): Promise<{ gmExpenseThreshold: number }> {
+    const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { params: true } });
+    const raw = (t.params as Record<string, unknown> | null)?.gmExpenseThreshold;
+    const value = typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? raw : 5000;
+    return { gmExpenseThreshold: value };
+  }
+
   async updateTenantParams(tenantId: number, dto: { gmExpenseThreshold?: number; defaultTaxRate?: number }) {
     // 业务规则校验
     if (dto.gmExpenseThreshold !== undefined) {
@@ -449,11 +462,16 @@ export class SystemService {
     return 'pg_dump';
   }
 
+  /** 产物命名必须与真实格式一致:pg_dump -Fc 是 custom format,不是 gzip 流 */
+  buildBackupFileName(at: Date = new Date()): string {
+    const stamp = at.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    return `fm-backup-${stamp}.dump`;
+  }
+
   async runBackup(): Promise<{ fileName: string; size: number }> {
     const url = process.env.DATABASE_URL;
     if (!url) throw new BadRequestException('未配置数据库连接');
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const fileName = `fm-backup-${stamp}.sql.gz`;
+    const fileName = this.buildBackupFileName();
     const filePath = join(this.backupDir(), fileName);
     // 从 URL 解析连接参数,避免 shell 转义问题
     const u = new URL(url);
@@ -475,7 +493,8 @@ export class SystemService {
     const dir = this.backupDir();
     if (!existsSync(dir)) return [];
     return readdirSync(dir)
-      .filter((f) => f.endsWith('.sql.gz') || f.endsWith('.sql'))
+      // .dump 为交互备份(custom format);.dump.gz 为定时备份链产物;.sql.gz/.sql 为历史产物
+      .filter((f) => f.endsWith('.dump') || f.endsWith('.dump.gz') || f.endsWith('.sql.gz') || f.endsWith('.sql'))
       .map((f) => {
         const st = statSync(join(dir, f));
         return { fileName: f, size: st.size, createdAt: st.mtime };

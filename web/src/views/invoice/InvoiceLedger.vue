@@ -526,7 +526,7 @@ onMounted(() => {
 }
 .io-out { background: var(--fm-success-soft); color: var(--fm-success-ink); }
 .io-in  { background: var(--fm-brand-50); color: var(--fm-brand-600); }
-html.dark .io-in { background: rgba(99,102,241,0.15); color: var(--fm-brand-300); }
+html.dark .io-in { background: rgba(14, 138, 114,0.15); color: var(--fm-brand-300); }
 
 .status-pill {
   display: inline-flex;
@@ -558,7 +558,7 @@ html.dark .io-in { background: rgba(99,102,241,0.15); color: var(--fm-brand-300)
   font-family: inherit;
   margin: 0 2px;
 }
-.action-btn:hover { color: var(--fm-brand-600); border-color: var(--fm-brand-300); background: rgba(99,102,241,0.04); }
+.action-btn:hover { color: var(--fm-brand-600); border-color: var(--fm-brand-300); background: rgba(14, 138, 114,0.04); }
 .action-btn.danger:hover { color: var(--fm-danger); border-color: rgba(239,68,68,0.4); background: var(--fm-danger-soft); }
 
 .pager { padding: 14px 20px; display: flex; justify-content: flex-end; border-top: 1px solid var(--fm-border-soft); }

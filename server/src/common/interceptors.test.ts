@@ -1,7 +1,24 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BadRequestException, HttpException, HttpStatus, PayloadTooLargeException } from '@nestjs/common'
-import { AllExceptionsFilter } from './interceptors'
+import { AllExceptionsFilter, wrapBody } from './interceptors'
+
+test('信封:业务对象自带 code 字段时仍必须包装,不能被误判为已包装', () => {
+  const rule = { id: 1, code: 'timeout_reminder', name: '超时提醒', version: 1 }
+  const wrapped: any = wrapBody(rule)
+  assert.equal(wrapped.code, 0, '顶层 code 应为信封状态码')
+  assert.deepEqual(wrapped.data, rule, '业务对象应完整放进 data')
+})
+
+test('信封:已包装响应保持原样', () => {
+  const already = { code: 0, message: 'ok', data: { id: 1 } }
+  assert.deepEqual(wrapBody(already), already)
+})
+
+test('信封:数组与原始值正常包装', () => {
+  assert.deepEqual((wrapBody([1, 2]) as any).data, [1, 2])
+  assert.equal((wrapBody(null) as any).data, null)
+})
 
 function catchException(exception: unknown, url = '/vouchers/42/attachments') {
   let status = 0

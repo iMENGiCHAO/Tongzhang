@@ -197,19 +197,19 @@ async function doLogin() {
 }
 .blob-1 {
   width: 540px; height: 540px;
-  background: radial-gradient(circle, #6366f1, transparent 70%);
+  background: radial-gradient(circle, #0e8a72, transparent 70%);
   top: -180px; left: -120px;
   animation-delay: 0s;
 }
 .blob-2 {
   width: 480px; height: 480px;
-  background: radial-gradient(circle, #8b5cf6, transparent 70%);
+  background: radial-gradient(circle, #12a383, transparent 70%);
   bottom: -160px; right: -100px;
   animation-delay: -6s;
 }
 .blob-3 {
   width: 360px; height: 360px;
-  background: radial-gradient(circle, #3b82f6, transparent 70%);
+  background: radial-gradient(circle, #2f6fd6, transparent 70%);
   top: 40%; right: 30%;
   animation-delay: -12s;
   opacity: 0.3;
@@ -225,8 +225,8 @@ html.dark .aurora-blob { opacity: 0.45; }
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(99,102,241,0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(99,102,241,0.04) 1px, transparent 1px);
+    linear-gradient(rgba(14, 138, 114,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(14, 138, 114,0.04) 1px, transparent 1px);
   background-size: 32px 32px;
   mask-image: radial-gradient(ellipse at center, black 30%, transparent 80%);
 }
@@ -276,7 +276,7 @@ html.dark .grid-overlay {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 12px 32px -8px rgba(79,70,229,0.6);
+  box-shadow: 0 12px 32px -8px rgba(12, 107, 89,0.6);
   position: relative;
   overflow: hidden;
 }
@@ -347,7 +347,7 @@ html.dark .grid-overlay {
 }
 .feature-item:hover {
   transform: translateX(4px);
-  border-color: rgba(99,102,241,0.3);
+  border-color: rgba(14, 138, 114,0.3);
   box-shadow: var(--fm-shadow-sm);
 }
 .feature-icon {
@@ -360,7 +360,7 @@ html.dark .grid-overlay {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 4px 10px -2px rgba(99,102,241,0.3);
+  box-shadow: 0 4px 10px -2px rgba(14, 138, 114,0.3);
 }
 html.dark .feature-icon { color: var(--fm-brand-300); }
 .feature-title {
@@ -445,7 +445,7 @@ html.dark .feature-icon { color: var(--fm-brand-300); }
   position: relative;
   background: var(--fm-gradient-hero) !important;
   border: none !important;
-  box-shadow: 0 8px 24px -8px rgba(79,70,229,0.55) !important;
+  box-shadow: 0 8px 24px -8px rgba(12, 107, 89,0.55) !important;
 }
 .login-btn:hover { transform: translateY(-1px); }
 .login-btn-arrow { margin-left: 4px; vertical-align: -1px; }
@@ -504,8 +504,8 @@ html.dark .feature-icon { color: var(--fm-brand-300); }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.chip-brand   .chip-role { background: rgba(99,102,241,0.10);  color: var(--fm-brand-600); }
-.chip-violet  .chip-role { background: rgba(139,92,246,0.10); color: var(--fm-violet-600); }
+.chip-brand   .chip-role { background: rgba(14, 138, 114,0.10);  color: var(--fm-brand-600); }
+.chip-violet  .chip-role { background: rgba(18, 163, 131,0.10); color: var(--fm-violet-600); }
 .chip-blue    .chip-role { background: rgba(59,130,246,0.10);  color: var(--fm-blue-500); }
 .chip-success .chip-role { background: var(--fm-success-soft);  color: var(--fm-success-ink); }
 .chip-warning .chip-role { background: var(--fm-warning-soft);  color: var(--fm-warning-ink); }

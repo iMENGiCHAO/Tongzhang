@@ -448,7 +448,7 @@ async function submitEmp() {
   font-weight: 500;
   padding: 2px 10px;
   border-radius: var(--fm-radius-pill);
-  background: rgba(99,102,241,0.10);
+  background: rgba(14, 138, 114,0.10);
   color: var(--fm-brand-600);
 }
 html.dark .dept-pill { color: var(--fm-brand-300); }

@@ -1,12 +1,13 @@
 /**
  * 总经理审批阈值(A22)
  *
- * 阈值存在账套参数里(GET /tenants/current/params),但该接口要求
- * md:manage / system:user 权限,普通员工会拿到 403。
- * 所以这里:能取到就用真实值,取不到就回落到默认 5000,绝不把页面搞挂。
+ * 阈值存在账套参数里。完整参数接口(GET /tenants/current/params)只对
+ * md:manage / system:user 开放,普通员工会拿到 403,因此改读只读的
+ * /tenants/current/expense-rule(仅返回审批阈值)。
+ * 仍保留失败回退 5000,绝不把页面搞挂。
  */
 import { computed, ref } from 'vue'
-import { getCurrentParams } from '@/api/modules'
+import { getExpenseRule } from '@/api/modules'
 import {
   DEFAULT_GM_EXPENSE_THRESHOLD,
   normalizeThreshold,
@@ -24,8 +25,8 @@ export function useGmThreshold() {
   /** 拉取当前账套阈值;失败(含 403)时回退默认值 */
   async function load(): Promise<void> {
     try {
-      const params = await getCurrentParams()
-      threshold.value = normalizeThreshold(params?.gmExpenseThreshold)
+      const rule = await getExpenseRule()
+      threshold.value = normalizeThreshold(rule?.gmExpenseThreshold)
     } catch {
       threshold.value = DEFAULT_GM_EXPENSE_THRESHOLD
     }

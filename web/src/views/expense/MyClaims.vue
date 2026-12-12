@@ -727,12 +727,12 @@ onMounted(() => {
   color: var(--fm-text-2);
 }
 .phase-banner.phase-in-progress {
-  background: linear-gradient(135deg, rgba(99,102,241,0.10), rgba(59,130,246,0.05));
-  border-color: rgba(99,102,241,0.25);
+  background: linear-gradient(135deg, rgba(14, 138, 114,0.10), rgba(59,130,246,0.05));
+  border-color: rgba(14, 138, 114,0.25);
   color: var(--fm-brand-700);
 }
 .phase-banner.phase-in-progress .phase-icon {
-  background: rgba(99,102,241,0.15);
+  background: rgba(14, 138, 114,0.15);
   color: var(--fm-brand-600);
 }
 .phase-banner.phase-finished {
@@ -764,8 +764,8 @@ onMounted(() => {
 }
 html.dark .phase-banner.phase-finished { color: #34d399; }
 html.dark .phase-banner.phase-finished .phase-icon { color: #34d399; }
-html.dark .phase-banner.phase-in-progress { color: #a5b4fc; }
-html.dark .phase-banner.phase-in-progress .phase-icon { color: #a5b4fc; }
+html.dark .phase-banner.phase-in-progress { color: #6ee7bb; }
+html.dark .phase-banner.phase-in-progress .phase-icon { color: #6ee7bb; }
 
 /* ============ 审批流程图 5 节点横向 ============ */
 .flow-diagram {
@@ -845,7 +845,7 @@ html.dark .phase-banner.phase-in-progress .phase-icon { color: #a5b4fc; }
   background: var(--fm-brand-500);
   border-color: var(--fm-brand-500);
   color: #fff;
-  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.15);
+  box-shadow: 0 0 0 4px rgba(14, 138, 114, 0.15);
   animation: pulse 2s ease-in-out infinite;
 }
 .flow-node.active .node-label { color: var(--fm-brand-600); font-weight: 700; }
@@ -876,8 +876,8 @@ html.dark .phase-banner.phase-in-progress .phase-icon { color: #a5b4fc; }
 }
 
 @keyframes pulse {
-  0%, 100% { box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.15); }
-  50% { box-shadow: 0 0 0 8px rgba(99, 102, 241, 0.05); }
+  0%, 100% { box-shadow: 0 0 0 4px rgba(14, 138, 114, 0.15); }
+  50% { box-shadow: 0 0 0 8px rgba(14, 138, 114, 0.05); }
 }
 @keyframes shake {
   0%, 100% { transform: translateX(0); }
@@ -933,7 +933,7 @@ html.dark .flow-branch-rejected { color: #f87171; }
   font-weight: 500;
   padding: 2px 8px;
   border-radius: var(--fm-radius-pill);
-  background: rgba(99,102,241,0.10);
+  background: rgba(14, 138, 114,0.10);
   color: var(--fm-brand-600);
 }
 html.dark .dept-pill { color: var(--fm-brand-300); }
@@ -964,7 +964,7 @@ html.dark .dept-pill { color: var(--fm-brand-300); }
 .status-pill.pill-warning { background: var(--fm-warning-soft); color: var(--fm-warning-ink); }
 .status-pill.pill-danger { background: var(--fm-danger-soft); color: var(--fm-danger-ink); }
 .status-pill.pill-info { background: rgba(148,163,184,0.15); color: var(--fm-text-2); }
-.status-pill.pill-primary { background: rgba(99,102,241,0.10); color: var(--fm-brand-600); }
+.status-pill.pill-primary { background: rgba(14, 138, 114,0.10); color: var(--fm-brand-600); }
 html.dark .status-pill.pill-primary { color: var(--fm-brand-300); }
 
 .node-text {
@@ -987,7 +987,7 @@ html.dark .status-pill.pill-primary { color: var(--fm-brand-300); }
   transition: all var(--fm-dur-base) var(--fm-ease);
   font-family: inherit;
 }
-.action-btn:hover:not(:disabled) { color: var(--fm-brand-600); border-color: var(--fm-brand-300); background: rgba(99,102,241,0.04); }
+.action-btn:hover:not(:disabled) { color: var(--fm-brand-600); border-color: var(--fm-brand-300); background: rgba(14, 138, 114,0.04); }
 .action-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .action-btn.success:hover:not(:disabled) { color: var(--fm-success); border-color: rgba(16,185,129,0.4); background: var(--fm-success-soft); }
 .action-btn.danger:hover:not(:disabled) { color: var(--fm-danger); border-color: rgba(239,68,68,0.4); background: var(--fm-danger-soft); }

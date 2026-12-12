@@ -7,8 +7,13 @@ import { PrismaService } from '../prisma.service';
 import { OPLOG_KEY, getIp } from './decorators';
 import { ResponseSentError } from './excel';
 
-function wrapBody(body: unknown): unknown {
-  if (body && typeof body === 'object' && 'code' in (body as Record<string, unknown>)) return body;
+export function wrapBody(body: unknown): unknown {
+  // 只认真正的信封结构(code + message + data 齐全);业务对象自带 code 字段(如规则 code)
+  // 不能被误判为已包装,否则前端解包拿到业务对象而不是 data。
+  if (body && typeof body === 'object' && !Array.isArray(body)) {
+    const rec = body as Record<string, unknown>;
+    if ('code' in rec && 'message' in rec && 'data' in rec) return body;
+  }
   return { code: 0, message: 'ok', data: body ?? null };
 }
 

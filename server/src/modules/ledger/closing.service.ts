@@ -5,6 +5,8 @@ import { BizException, ERR } from '../../common/errors';
 import { BalanceService, SubjectBalance, periodSeq } from './balance.service';
 import { VoucherService } from './voucher.service';
 import { depreciationCheck, payrollCheck, DepCandidate } from './closing-check';
+import { PeriodBalanceStore } from './period-balance-store';
+import { DashboardService } from '../business/dashboard.service';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
@@ -22,6 +24,7 @@ export class ClosingService {
     private readonly prisma: PrismaService,
     private readonly balance: BalanceService,
     private readonly vouchers: VoucherService,
+    private readonly periodBalances: PeriodBalanceStore,
   ) {}
 
   private async getPeriod(tenantId: number, periodId: number) {
@@ -160,10 +163,40 @@ export class ClosingService {
     }
     const period = await this.getPeriod(tenantId, periodId);
     await this.ensureNextPeriod(tenantId, period.year, period.month);
-    return this.prisma.period.update({
+
+    // 报表预聚合:把「截至该期间的累计借贷」物化下来,供报表作为基数读取。
+    // 顺序很关键:必须在把期间置为已结账(status=2)**之前**先算好并写入,
+    // 否则物化失败会留下「期间已结账、快照却没写」的中间态。
+    // 物化本身幂等(先删后写),重复结账不会产生重复行。
+    const seq = periodSeq(period.year, period.month);
+    const periods = await this.prisma.period.findMany({
+      where: { tenantId },
+      select: { id: true, year: true, month: true },
+    });
+    const idsUpTo = periods.filter((x) => x.year * 12 + x.month <= seq).map((x) => x.id);
+    if (idsUpTo.length > 0) {
+      const aggs = await this.prisma.$queryRawUnsafe<{ sid: number; d: string; c: string }[]>(
+        `/* closing-materialize */ SELECT e."subjectId" AS sid,
+            COALESCE(SUM(e.debit),0) AS d, COALESCE(SUM(e.credit),0) AS c
+          FROM "VoucherEntry" e
+          JOIN "Voucher" v ON v.id = e."voucherId"
+          WHERE v."tenantId" = $1 AND v.status = 2 AND v."periodId" = ANY($2::int[])
+          GROUP BY e."subjectId"`,
+        tenantId,
+        idsUpTo,
+      );
+      await this.periodBalances.materialize(tenantId, period.id, aggs);
+    }
+
+    const closed = await this.prisma.period.update({
       where: { id: period.id },
       data: { status: 2, closedBy: userId, closedAt: new Date() },
     });
+    BalanceService.invalidate(tenantId);
+    // 看板另有一层 30 秒内存缓存;结账会物化快照、数字随之变化,
+    // 不失效会让用户在这 30 秒内看到过期报表。
+    DashboardService.invalidate(tenantId);
+    return closed;
   }
 
   private async ensureNextPeriod(tenantId: number, year: number, month: number) {
@@ -191,7 +224,26 @@ export class ClosingService {
     if (next && next._count.vouchers > 0) {
       throw new BizException(ERR.UNCLOSING_FORBIDDEN, `${ny}-${String(nm).padStart(2, '0')} 已存在凭证,不可反结账`);
     }
-    return this.prisma.period.update({ where: { id: period.id }, data: { status: 1, closedBy: null, closedAt: null } });
+
+    // 反结账后,该期间及其后所有期间的「累计基数」都不再成立:
+    // 后续期间若继续基于旧快照累加,会算出已经撤销的余额。
+    // 因此必须把它们一起清掉,让报表回到实时聚合。
+    const seq = periodSeq(period.year, period.month);
+    const periods = await this.prisma.period.findMany({
+      where: { tenantId: period.tenantId },
+      select: { id: true, year: true, month: true },
+    });
+    const fromSeq = periods.filter((x) => x.year * 12 + x.month >= seq).map((x) => x.id);
+    await this.periodBalances.invalidateFrom(period.tenantId, fromSeq);
+
+    const reopened = await this.prisma.period.update({
+      where: { id: period.id },
+      data: { status: 1, closedBy: null, closedAt: null },
+    });
+    BalanceService.invalidate(period.tenantId);
+    // 反结账清了快照,数字同样变化,看板缓存必须一起失效
+    DashboardService.invalidate(period.tenantId);
+    return reopened;
   }
 
   /** 结转损益向导:按「科目+辅助核算」分组生成冲销分录,净额转入本年利润 */

@@ -15,9 +15,6 @@
             </div>
           </transition>
         </button>
-        <button v-if="!collapsed" class="logo-collapse" @click.stop="collapsed = true" title="收起侧栏">
-          <el-icon :size="14"><Fold /></el-icon>
-        </button>
       </div>
 
       <el-scrollbar class="menu-scroll">
@@ -51,12 +48,6 @@
           </template>
         </el-menu>
       </el-scrollbar>
-
-      <div v-if="collapsed" class="aside-foot-collapsed">
-        <button class="icon-btn" @click="collapsed = false" title="展开侧栏">
-          <el-icon :size="16"><Expand /></el-icon>
-        </button>
-      </div>
     </el-aside>
 
     <!-- ==================== 右侧区域 ==================== -->
@@ -98,6 +89,11 @@
           </el-select>
 
           <ThemeToggle />
+
+          <button v-if="auth.hasPerm(['notification:view'])" type="button" class="notification-entry" aria-label="通知与补件" @click="router.push('/notifications')">
+            <el-icon :size="18"><Bell /></el-icon>
+            <span v-if="unreadCount > 0" class="notification-badge">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
+          </button>
 
           <el-dropdown trigger="click" @command="onUserCommand">
             <div class="user-entry">
@@ -218,9 +214,11 @@ import {
   DataLine, TrendCharts, Coin, Tickets, Wallet, Money,
   Finished, Box, Tools, ArrowDown, Fold, Expand, HomeFilled,
   Lock, SwitchButton, OfficeBuilding, CircleCheck, CirclePlus, Reading,
+  Bell,
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { changePassword, switchTenant } from '@/api/modules'
+import { notificationUnreadCount } from '@/api/modules'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import { validatePassword } from '@/utils/password-policy'
 
@@ -232,6 +230,7 @@ const auth = useAuthStore()
 const isMobile = ref(window.innerWidth < 1024)
 const drawerOpen = ref(false)
 const collapsed = ref(false)
+const unreadCount = ref(0)
 let mq: MediaQueryList | null = null
 
 function onMqChange(e: MediaQueryListEvent) {
@@ -242,10 +241,20 @@ onMounted(() => {
   mq = window.matchMedia('(max-width: 1023px)')
   isMobile.value = mq.matches
   mq.addEventListener('change', onMqChange)
+  void loadUnread()
+  window.addEventListener('fm:notifications-changed', loadUnread)
 })
 onBeforeUnmount(() => {
   mq?.removeEventListener('change', onMqChange)
+  window.removeEventListener('fm:notifications-changed', loadUnread)
 })
+
+async function loadUnread() {
+  try {
+    const res: any = await notificationUnreadCount()
+    unreadCount.value = Number(res?.count ?? 0)
+  } catch { unreadCount.value = 0 }
+}
 
 watch(
   () => route.path,
@@ -329,6 +338,7 @@ const MENU_GROUPS: MenuGroup[] = [
     items: [
       { title: '我的报销', icon: Money, path: '/expense/mine', perm: ['expense:create'] },
       { title: '报销审批', icon: Finished, path: '/expense/approve', perm: ['expense:approve', 'expense:pay'] },
+      { title: '通知与补件', icon: Bell, path: '/notifications', perm: ['notification:view'] },
     ],
   },
   {
@@ -471,10 +481,10 @@ async function doChangePwd() {
   position: absolute;
   inset: 0;
   background: linear-gradient(180deg,
-    rgba(99,102,241,0.04) 0%,
+    rgba(14, 138, 114,0.04) 0%,
     transparent 30%,
     transparent 70%,
-    rgba(139,92,246,0.04) 100%);
+    rgba(18, 163, 131,0.04) 100%);
   pointer-events: none;
   z-index: 0;
 }
@@ -484,10 +494,10 @@ html.dark .aside {
 }
 html.dark .aside::before {
   background: linear-gradient(180deg,
-    rgba(99,102,241,0.08) 0%,
+    rgba(14, 138, 114,0.08) 0%,
     transparent 30%,
     transparent 70%,
-    rgba(139,92,246,0.08) 100%);
+    rgba(18, 163, 131,0.08) 100%);
 }
 
 .logo {
@@ -527,7 +537,7 @@ html.dark .aside::before {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 6px 18px -6px rgba(79,70,229,0.55);
+  box-shadow: 0 6px 18px -6px rgba(12, 107, 89,0.55);
   overflow: hidden;
 }
 .logo-mark-text {
@@ -564,21 +574,6 @@ html.dark .aside::before {
   text-overflow: ellipsis;
   max-width: 140px;
 }
-.logo-collapse {
-  width: 22px;
-  height: 22px;
-  border: 1px solid var(--fm-border);
-  background: var(--fm-bg-elevated);
-  color: var(--fm-text-3);
-  border-radius: 6px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: all var(--fm-dur-base) var(--fm-ease);
-}
-.logo-collapse:hover { color: var(--fm-brand-600); border-color: var(--fm-brand-300); }
-
 .menu-scroll {
   flex: 1;
   padding: 12px 8px 12px;
@@ -593,8 +588,8 @@ html.dark .aside::before {
 .menu :deep(.el-sub-menu__title) {
   margin: 2px 0;
   border-radius: var(--fm-radius-sm);
-  height: 42px;
-  line-height: 42px;
+  height: 40px;
+  line-height: 40px;
   color: var(--fm-text-2);
   font-weight: 500;
   transition: all var(--fm-dur-base) var(--fm-ease);
@@ -608,7 +603,7 @@ html.dark .aside::before {
 }
 .menu :deep(.el-menu-item:hover),
 .menu :deep(.el-sub-menu__title:hover) {
-  background: rgba(99,102,241,0.06);
+  background: rgba(14, 138, 114,0.06);
   color: var(--fm-brand-600);
 }
 .menu :deep(.el-menu-item:hover .el-icon),
@@ -619,20 +614,19 @@ html.dark .aside::before {
   background: var(--fm-gradient-brand-soft);
   color: var(--fm-brand-600);
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px rgba(99,102,241,0.2);
+  box-shadow: inset 0 0 0 1px rgba(14, 138, 114,0.2);
 }
 .menu :deep(.el-menu-item.is-active) .el-icon { color: var(--fm-brand-600); }
 .menu :deep(.el-menu-item.is-active)::before {
   content: '';
   position: absolute;
-  left: -8px;
+  left: 0;
   top: 50%;
   transform: translateY(-50%);
   width: 3px;
   height: 20px;
   border-radius: 0 3px 3px 0;
   background: var(--fm-gradient-hero);
-  box-shadow: 0 0 8px rgba(79,70,229,0.5);
 }
 .menu-label { letter-spacing: 0.01em; }
 
@@ -662,29 +656,6 @@ html.dark .aside::before {
   white-space: nowrap;
 }
 .menu-group-label:first-child { padding-top: 8px; }
-
-.aside-foot-collapsed {
-  position: relative;
-  z-index: 1;
-  padding: 12px;
-  border-top: 1px solid var(--fm-border-soft);
-  display: flex;
-  justify-content: center;
-}
-.icon-btn {
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--fm-border);
-  background: var(--fm-bg-elevated);
-  color: var(--fm-text-2);
-  border-radius: var(--fm-radius-sm);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: all var(--fm-dur-base) var(--fm-ease);
-}
-.icon-btn:hover { color: var(--fm-brand-600); border-color: var(--fm-brand-300); transform: translateY(-1px); box-shadow: var(--fm-shadow-sm); }
 
 /* ---------- 顶栏(毛玻璃) ---------- */
 .right {
@@ -757,6 +728,9 @@ html.dark .aside::before {
   box-shadow: 0 0 0 1px var(--fm-border) inset;
 }
 
+.notification-entry { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: var(--fm-radius-sm); color: var(--fm-text-2); }
+.notification-entry:hover { background: var(--fm-bg-muted); color: var(--fm-brand-600); }
+.notification-badge { position: absolute; top: 1px; right: 0; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--fm-danger); color: #fff; font-size: 10px; line-height: 17px; text-align: center; font-weight: 700; }
 .user-entry {
   display: inline-flex;
   align-items: center;
@@ -783,7 +757,7 @@ html.dark .aside::before {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 10px -2px rgba(79,70,229,0.4);
+  box-shadow: 0 4px 10px -2px rgba(12, 107, 89,0.4);
   flex-shrink: 0;
 }
 .user-meta { line-height: 1.2; text-align: left; }

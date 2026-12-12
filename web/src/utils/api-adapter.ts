@@ -664,7 +664,7 @@ export function adaptReportRows(d: any, kind: 'balance-sheet' | 'income' | 'summ
       isHeader: !!r.bold,
       isItem: !r.bold,
     }))
-    return { period: pickStr(d.period, '2026-02'), rows: raw }
+    return { period: pickStr(d.period, '2026-02'), rows: raw, comparison: d.comparison || null, compareMode: d.compareMode || null }
   }
 
   return d

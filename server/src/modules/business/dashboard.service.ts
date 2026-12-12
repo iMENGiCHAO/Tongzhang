@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
 import { BalanceService, periodSeq } from '../ledger/balance.service';
 import { ReportService } from '../report/report.service';
+import { fillTrendMonths } from './dashboard-trend';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
@@ -31,7 +32,11 @@ export class DashboardService {
     );
 
     // 资金头寸
-    const balMap = await this.balance.computeBalances(tenantId, cur.seq);
+    // 看板只用到期末余额(closeDebit/closeCredit),不需要 ytd/range 分解:
+    // 仅累计模式实测比完整模式快约 2.7 倍(784ms vs 2110ms,100 万分录)
+    const balMap = await this.balance.computeBalances(tenantId, cur.seq, undefined, undefined, {
+      cumulativeOnly: true,
+    });
     const subjects = await this.balance.subjectsOf(tenantId);
     const cashSubjects = subjects.filter((s) => ['1001', '1002', '1012'].some((c) => s.code.startsWith(c)));
     const cashSubjectIds = new Set(cashSubjects.map((s) => s.id));
@@ -57,37 +62,56 @@ export class DashboardService {
     const arOverdue = Number(aggRow.overdue || 0);
     const apOutstanding = Number(aggRow.ap || 0);
 
-    // 本期利润表(最近期间)
-    const isReport = await this.reports.buildReport(tenantId, 'IS', cur.seq);
-    const rowMap = new Map(isReport.rows.map((r) => [r.rowKey, r]));
-    const revenue = rowMap.get('revenue')?.periodValue ?? 0;
-    const cost = (rowMap.get('cogs')?.periodValue ?? 0) + (rowMap.get('tax_surcharge')?.periodValue ?? 0);
-    const expenses =
-      (rowMap.get('selling')?.periodValue ?? 0) + (rowMap.get('admin')?.periodValue ?? 0) + (rowMap.get('finance')?.periodValue ?? 0);
-    const netProfit = rowMap.get('net_profit')?.periodValue ?? 0;
+    // 本期利润数字(最近期间)。
+    // 原先调用完整 buildReport('IS'),会连带跑年累计发生额聚合与全部 13 行公式,
+    // 而看板只用本期区间口径的 4 个值 —— 实测 50 万凭证下这是看板 2.8 秒的主因。
+    // 改用只算区间口径的最小路径。
+    const snap = await this.reports.incomeSnapshot(tenantId, cur.seq);
+    const revenue = snap.revenue;
+    const cost = snap.cost;
+    const expenses = snap.expenses;
+    const netProfit = snap.netProfit;
 
     // 近12月趋势
-    const trendRows = await this.prisma.$queryRawUnsafe<{ y: number; m: number; rev: string; exp: string }[]>(
-      `SELECT p.year AS y, p.month AS m,
-              COALESCE(SUM(CASE WHEN s.category=5 THEN e.credit - e.debit ELSE 0 END),0)::text AS rev,
-              COALESCE(SUM(CASE WHEN s.category=6 THEN e.debit - e.credit ELSE 0 END),0)::text AS exp
-       FROM "VoucherEntry" e
-       JOIN "Voucher" v ON v.id = e."voucherId"
-       JOIN "Period" p ON p.id = v."periodId"
-       JOIN "Subject" s ON s.id = e."subjectId"
-       WHERE v."tenantId"=$1 AND v.status=2 AND s.category IN (5,6)
-         AND (p.year*12+p.month) >= $2
-       GROUP BY p.year, p.month
-       ORDER BY p.year, p.month`,
-      tenantId,
-      periodSeq(now.getFullYear(), now.getMonth() + 1) - 11,
-    );
-    const trend = trendRows.map((r) => ({
+    // 期间条件用显式 periodId 列表:在 JOIN 上算 year*12+month 走不了索引,
+    // 实测 100 万分录下 983ms;periodId 列表口径显著更快。
+    const trendStartSeq = periodSeq(now.getFullYear(), now.getMonth() + 1) - 11;
+    const allPeriods = await this.prisma.period.findMany({
+      where: { tenantId },
+      select: { id: true, year: true, month: true },
+    });
+    const trendIds = allPeriods
+      .filter((x) => x.year * 12 + x.month >= trendStartSeq)
+      .map((x) => x.id);
+    const trendRows = trendIds.length
+      ? await this.prisma.$queryRawUnsafe<{ y: number; m: number; rev: string; exp: string }[]>(
+          `SELECT p.year AS y, p.month AS m,
+                COALESCE(SUM(CASE WHEN s.category=5 THEN e.credit - e.debit ELSE 0 END),0)::text AS rev,
+                COALESCE(SUM(CASE WHEN s.category=6 THEN e.debit - e.credit ELSE 0 END),0)::text AS exp
+         FROM "VoucherEntry" e
+         JOIN "Voucher" v ON v.id = e."voucherId"
+         JOIN "Period" p ON p.id = v."periodId"
+         JOIN "Subject" s ON s.id = e."subjectId"
+         WHERE v."tenantId"=$1 AND v.status=2 AND s.category IN (5,6)
+           AND v."periodId" = ANY($2::int[])
+         GROUP BY p.year, p.month
+         ORDER BY p.year, p.month`,
+          tenantId,
+          trendIds,
+        )
+      : [];
+    const trendRaw = trendRows.map((r) => ({
       month: `${r.y}-${String(r.m).padStart(2, '0')}`,
       revenue: r2(Number(r.rev)),
       expense: r2(Number(r.exp)),
       profit: r2(Number(r.rev) - Number(r.exp)),
     }));
+    // SQL 只返回有凭证的月份;补零成连续 12 个月,避免折线跨月直连造成误读
+    const endSeq = cur.seq;
+    const startSeq = endSeq - 11;
+    const startYear = Math.floor((startSeq - 1) / 12);
+    const startMonth = ((startSeq - 1) % 12) + 1;
+    const trend = fillTrendMonths(trendRaw, startYear, startMonth, 12);
 
     // TOP5 费用科目(本期)
     const expenseSubjects = (await this.balance.subjectsOf(tenantId)).filter((s) => s.isLeaf && s.category === 6);
@@ -115,7 +139,12 @@ export class DashboardService {
       trend,
       topExpenses,
       todos: { pendingVouchers, pendingClaims },
-      balanceCheck: isReport.balanceCheck,
+      // 原先取的是利润表结果的 balanceCheck,而该字段只在 reportCode==='BS' 时才赋值,
+      // 所以看板这里一直是 null(死值)。改为直接取资产负债表的试算平衡校验。
+      balanceCheck: await (async () => {
+        const bs = await this.reports.buildReport(tenantId, 'BS', cur.seq);
+        return bs.balanceCheck;
+      })(),
     };
   }
 

@@ -97,7 +97,7 @@ function makeConcurrentRefreshHarness() {
   };
 
   const jwt = {
-    verifyAsync: async () => ({ uid: 7, tid: 3, jti: 'old-refresh-jti' }),
+    verifyAsync: async () => ({ uid: 7, tid: 3, jti: 'old-refresh-jti', typ: 'refresh' }),
     sign: async (payload: any) => JSON.stringify(payload),
   };
 
@@ -121,6 +121,21 @@ test('S3:同一 refresh token 并发刷新两次,只有一个后继成功', asyn
   assert.equal(fulfilled.length, 1, '并发刷新只能成功一个请求');
   assert.equal(rejected.length, 1, '另一个并发请求必须失败');
   assert.equal(creates.length, 1, '同一旧 refresh token 只能创建一个后继 session');
+});
+
+test('令牌用途:access token 不能用于刷新', async () => {
+  const prisma = {
+    user: { findUnique: async () => ({ status: 1 }) },
+    refreshSession: {
+      findUnique: async () => ({ id: 1, userId: 7, jti: 'access-jti', familyId: 'f', expAt: new Date(Date.now() + 60000), revokedAt: null }),
+      updateMany: async () => ({ count: 1 }),
+      findMany: async () => [],
+      update: async () => ({}),
+    },
+  };
+  const jwt = { verifyAsync: async () => ({ uid: 7, tid: 3, jti: 'access-jti', typ: 'access' }), sign: async (p: any) => JSON.stringify(p) };
+  const service = new AuthService(prisma as any, jwt as any);
+  await assert.rejects(() => service.refresh('access-token'), /刷新令牌无效或已过期/, '访问令牌不得用于刷新');
 });
 
 type LogoutSession = StoredSession & { userId: number };
@@ -173,8 +188,8 @@ function makeLogoutHarness(sessionUserId = 7) {
   const jwt = {
     verifyAsync: async (token: string) =>
       token === 'access-token'
-        ? { uid: 7, jti: 'access-jti', exp: nowSec + 900 }
-        : { uid: 7, jti: 'refresh-jti', exp: nowSec + 3600 },
+        ? { uid: 7, jti: 'access-jti', exp: nowSec + 900, typ: 'access' }
+        : { uid: 7, jti: 'refresh-jti', exp: nowSec + 3600, typ: 'refresh' },
   };
   return {
     service: new AuthService(prisma as any, jwt as any),
@@ -285,7 +300,7 @@ test('L3:复用检测抛错前必须等待整族吊销写入完成', async () =>
     },
   };
   const jwt = {
-    verifyAsync: async () => ({ uid: 7, tid: 3, jti: 'reused-jti' }),
+    verifyAsync: async () => ({ uid: 7, tid: 3, jti: 'reused-jti', typ: 'refresh' }),
   };
   const service = new AuthService(prisma as any, jwt as any);
 
@@ -328,7 +343,7 @@ test('L3:竞争失败分支抛错前必须等待整族吊销写入完成', async
     },
   };
   const jwt = {
-    verifyAsync: async () => ({ uid: 7, tid: 3, jti: 'contested-jti' }),
+    verifyAsync: async () => ({ uid: 7, tid: 3, jti: 'contested-jti', typ: 'refresh' }),
   };
   const service = new AuthService(prisma as any, jwt as any);
 

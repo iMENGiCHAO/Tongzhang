@@ -38,3 +38,7 @@ web/_*.mts
 
 # A38:指标快照(运行时产物,不入库)
 server/metrics/
+
+# 本地规划工作区与合并备份(过程产物,不入库)
+.planning/
+.merge-backup-*/

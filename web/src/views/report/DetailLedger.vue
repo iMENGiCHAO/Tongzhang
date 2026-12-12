@@ -302,14 +302,14 @@ onMounted(loadSubjects)
 }
 .dir-D { background: var(--fm-brand-50); color: var(--fm-brand-600); }
 .dir-C { background: var(--fm-warning-soft); color: var(--fm-warning-ink); }
-html.dark .dir-D { background: rgba(99,102,241,0.15); color: var(--fm-brand-300); }
+html.dark .dir-D { background: rgba(14, 138, 114,0.15); color: var(--fm-brand-300); }
 
 .dl-table :deep(tr.is-special td) {
   font-weight: 600;
-  background: rgba(99,102,241,0.05) !important;
+  background: rgba(14, 138, 114,0.05) !important;
   color: var(--fm-text-1);
 }
 .dl-table :deep(tr.is-special:hover td) {
-  background: rgba(99,102,241,0.08) !important;
+  background: rgba(14, 138, 114,0.08) !important;
 }
 </style>

@@ -5,6 +5,7 @@ import { ReportService } from './report.service';
 import { CashFlowService } from './cashflow.service';
 import { PrismaService } from '../../prisma.service';
 import { buildXlsx, sendXlsx } from '../../common/excel';
+import { parseCompareMode, buildComparisonReport } from './report-comparison-service';
 
 @Controller('reports')
 export class ReportController {
@@ -39,18 +40,21 @@ export class ReportController {
   async balanceSheet(
     @CurrentTid() tenantId: number,
     @Query('periodId') periodId: string | undefined,
+    @Query('compare') compare: string | undefined,
     @Query('format') format: 'xlsx' | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
     const s = await this.reports.resolveSeq(tenantId, periodId ? Number(periodId) : undefined);
-    const data: any = await this.reports.buildReport(tenantId, 'BS', s.seq);
+    const mode = parseCompareMode(compare);
+    const built = await buildComparisonReport(this.reports, tenantId, 'BS', s.seq, mode);
+    const data: any = built.data;
     if (format === 'xlsx') {
       const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId } });
-      const buf = await buildBsXlsx(tenant?.name || '', s.year, s.month, data);
+      const buf = await buildBsXlsx(tenant?.name || '', s.year, s.month, data, built.comparison);
       sendXlsx(res, buf, `资产负债表-${s.year}-${String(s.month).padStart(2, '0')}.xlsx`);
       return;
     }
-    return data;
+    return { ...data, comparison: built.comparison, compareMode: mode };
   }
 
   @Get('income')
@@ -59,19 +63,22 @@ export class ReportController {
     @CurrentTid() tenantId: number,
     @Query('periodId') periodId: string | undefined,
     @Query('fromMonth') fromMonth: string | undefined,
+    @Query('compare') compare: string | undefined,
     @Query('format') format: 'xlsx' | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
     const s = await this.reports.resolveSeq(tenantId, periodId ? Number(periodId) : undefined);
     const start = fromMonth ? s.year * 12 + Math.max(1, Math.min(12, Number(fromMonth))) : s.seq;
-    const data: any = await this.reports.buildReport(tenantId, 'IS', s.seq, start);
+    const mode = parseCompareMode(compare);
+    const built = await buildComparisonReport(this.reports, tenantId, 'IS', s.seq, mode, !!fromMonth);
+    const data: any = fromMonth ? await this.reports.buildReport(tenantId, 'IS', s.seq, start) : built.data;
     if (format === 'xlsx') {
       const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId } });
-      const buf = await buildIsXlsx(tenant?.name || '', s.year, s.month, data);
+      const buf = await buildIsXlsx(tenant?.name || '', s.year, s.month, data, built.comparison);
       sendXlsx(res, buf, `利润表-${s.year}-${String(s.month).padStart(2, '0')}.xlsx`);
       return;
     }
-    return data;
+    return { ...data, comparison: built.comparison, compareMode: mode };
   }
 
   @Get('balance-summary')
@@ -117,7 +124,7 @@ export class ReportController {
 }
 
 /** 资产负债表 XLSX(左右对照:资产 / 负债及权益,与页面展示一致) */
-async function buildBsXlsx(company: string, year: number, month: number, data: any): Promise<Buffer> {
+async function buildBsXlsx(company: string, year: number, month: number, data: any, comparison?: any | null): Promise<Buffer> {
   const period = `${year}-${String(month).padStart(2, '0')}`;
   // buildReport 返回 { rows: { rowKey, rowName, indent, bold, periodValue, ytdValue }[], balanceCheck }
   // 与前端一致:以「资产总计」行为分界,左侧为资产段,右侧为负债及权益段
@@ -131,8 +138,12 @@ async function buildBsXlsx(company: string, year: number, month: number, data: a
     paired.push({
       a_name: a[i]?.rowName || '',
       a_cur: a[i] ? Number(a[i].periodValue ?? 0) : '',
+      a_prev: comparison && a[i] ? (comparison.rows.find((r: any) => r.rowKey === a[i].rowKey)?.previous ?? '') : '',
+      a_diff: comparison && a[i] ? (comparison.rows.find((r: any) => r.rowKey === a[i].rowKey)?.diff ?? '') : '',
       b_name: b[i]?.rowName || '',
       b_cur: b[i] ? Number(b[i].periodValue ?? 0) : '',
+      b_prev: comparison && b[i] ? (comparison.rows.find((r: any) => r.rowKey === b[i].rowKey)?.previous ?? '') : '',
+      b_diff: comparison && b[i] ? (comparison.rows.find((r: any) => r.rowKey === b[i].rowKey)?.diff ?? '') : '',
     });
   }
   return await buildXlsx({
@@ -144,8 +155,16 @@ async function buildBsXlsx(company: string, year: number, month: number, data: a
         columns: [
           { header: '资产项目', key: 'a_name', width: 30 },
           { header: '期末余额', key: 'a_cur', width: 18, numFmt: '0.00' },
+          ...(comparison ? [
+            { header: '上期余额', key: 'a_prev', width: 18, numFmt: '0.00' },
+            { header: '差异额', key: 'a_diff', width: 18, numFmt: '0.00' },
+          ] : []),
           { header: '负债及权益项目', key: 'b_name', width: 30 },
           { header: '期末余额', key: 'b_cur', width: 18, numFmt: '0.00' },
+          ...(comparison ? [
+            { header: '上期余额', key: 'b_prev', width: 18, numFmt: '0.00' },
+            { header: '差异额', key: 'b_diff', width: 18, numFmt: '0.00' },
+          ] : []),
         ],
         rows: paired,
       },
@@ -154,7 +173,8 @@ async function buildBsXlsx(company: string, year: number, month: number, data: a
 }
 
 /** 利润表 XLSX */
-async function buildIsXlsx(company: string, year: number, month: number, data: any): Promise<Buffer> {
+async function buildIsXlsx(company: string, year: number, month: number, data: any, comparison?: any | null): Promise<Buffer> {
+  const compareMap = new Map<string, any>((comparison?.rows || []).map((r: any) => [r.rowKey, r]));
   const period = `${year}-${String(month).padStart(2, '0')}`;
   return await buildXlsx({
     filename: `利润表-${period}`,
@@ -166,12 +186,22 @@ async function buildIsXlsx(company: string, year: number, month: number, data: a
           { header: '项目', key: 'name', width: 28 },
           { header: '本期金额', key: 'cur', width: 18, numFmt: '0.00' },
           { header: '本年累计', key: 'cum', width: 18, numFmt: '0.00' },
+          ...(comparison ? [
+            { header: '对比期', key: 'prev', width: 18, numFmt: '0.00' },
+            { header: '差异额', key: 'diff', width: 18, numFmt: '0.00' },
+            { header: '差异率', key: 'rate', width: 12 },
+          ] : []),
         ],
         // buildReport 返回 { rows: { rowKey, rowName, periodValue(本期), ytdValue(本年累计) }[] }
         rows: (data?.rows || []).map((r: any) => ({
           name: r.rowName || '',
           cur: Number(r.periodValue || 0),
           cum: Number(r.ytdValue || 0),
+          ...(comparison ? {
+            prev: compareMap.get(r.rowKey)?.previous ?? '',
+            diff: compareMap.get(r.rowKey)?.diff ?? '',
+            rate: compareMap.get(r.rowKey)?.rate == null ? '' : `${(compareMap.get(r.rowKey).rate * 100).toFixed(1)}%`,
+          } : {}),
         })),
       },
     ],

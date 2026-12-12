@@ -704,7 +704,7 @@ onMounted(async () => {
   background: var(--fm-bg-elevated);
   border: 1px solid var(--fm-border-soft);
   border-radius: var(--fm-radius-md);
-  padding: 4px;
+  padding: 0;
   box-shadow: var(--fm-shadow-sm);
 }
 .ov-item {
@@ -726,7 +726,7 @@ onMounted(async () => {
 }
 .ov-label { font-size: 12px; color: var(--fm-text-3); font-weight: 500; letter-spacing: 0.02em; }
 .ov-num {
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 700;
   font-family: var(--fm-font-num);
   color: var(--fm-text-1);
@@ -754,9 +754,7 @@ onMounted(async () => {
   font-weight: 600;
   color: var(--fm-text-1);
   font-size: 13px;
-  padding: 4px 10px;
-  background: var(--fm-bg-muted);
-  border-radius: var(--fm-radius-xs);
+  font-variant-numeric: tabular-nums;
   display: inline-block;
   white-space: nowrap;
 }
@@ -785,11 +783,11 @@ onMounted(async () => {
   font-weight: 500;
   padding: 2px 8px;
   border-radius: var(--fm-radius-xs);
-  background: rgba(99,102,241,0.08);
+  background: rgba(14, 138, 114,0.08);
   color: var(--fm-brand-600);
   white-space: nowrap;
 }
-html.dark .source-tag { background: rgba(129,140,248,0.12); color: var(--fm-brand-300); }
+html.dark .source-tag { background: rgba(52, 211, 158,0.12); color: var(--fm-brand-300); }
 
 /* 行操作按钮 */
 .row-actions { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; }
@@ -818,7 +816,7 @@ html.dark .source-tag { background: rgba(129,140,248,0.12); color: var(--fm-bran
 .action-btn:hover:not(:disabled) {
   color: var(--fm-brand-600);
   border-color: var(--fm-brand-300);
-  background: rgba(99,102,241,0.04);
+  background: rgba(14, 138, 114,0.04);
   /* 注意: 不要 transform: translateY(-1px) — 会让文字在 hover 过渡时上下抖,看起来像"字体重叠" */
 }
 .action-btn:disabled { opacity: 0.4; cursor: not-allowed; }

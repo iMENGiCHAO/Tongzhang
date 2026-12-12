@@ -11,6 +11,9 @@ import { MasterdataModule } from './modules/masterdata/masterdata.module';
 import { LedgerModule } from './modules/ledger/ledger.module';
 import { ReportModule } from './modules/report/report.module';
 import { BusinessModule } from './modules/business/business.module';
+import { NotificationModule } from './modules/notification/notification.module';
+import { AutomationModule } from './modules/automation/automation.module';
+import { AiModule } from './modules/ai/ai.module';
 
 @Global()
 @Module({
@@ -42,6 +45,9 @@ export class CommonModule {}
     LedgerModule,
     ReportModule,
     BusinessModule,
+    NotificationModule,
+    AutomationModule,
+    AiModule,
   ],
 })
 export class AppModule {}

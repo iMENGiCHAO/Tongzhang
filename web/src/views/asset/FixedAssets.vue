@@ -467,7 +467,7 @@ onMounted(() => { loadList(); loadBaseData() })
   font-weight: 500;
   padding: 2px 8px;
   border-radius: var(--fm-radius-pill);
-  background: rgba(139,92,246,0.10);
+  background: rgba(18, 163, 131,0.10);
   color: var(--fm-violet-600);
 }
 html.dark .cat-pill { color: var(--fm-violet-300); }
@@ -478,7 +478,7 @@ html.dark .cat-pill { color: var(--fm-violet-300); }
   font-weight: 500;
   padding: 2px 8px;
   border-radius: var(--fm-radius-pill);
-  background: rgba(99,102,241,0.10);
+  background: rgba(14, 138, 114,0.10);
   color: var(--fm-brand-600);
 }
 html.dark .dept-pill { color: var(--fm-brand-300); }

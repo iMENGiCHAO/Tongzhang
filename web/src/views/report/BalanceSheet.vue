@@ -13,7 +13,7 @@
           placeholder="请选择会计期间"
           :loading="periodLoading"
           clearable
-          @change="loadData"
+          @change="onPeriodChange"
         >
           <el-option v-for="p in periods" :key="p.id" :value="p.id" :label="periodLabel(p)" />
         </el-select>
@@ -156,6 +156,8 @@ const hasLoadedPeriod = computed(() => loadedPeriodId.value !== null && loadedPe
 const hasData = computed(() => hasLoadedPeriod.value && rows.value.length > 0)
 const visibleCheck = computed(() => hasData.value ? check.value : null)
 const viewState = computed<'loading' | 'unselected' | 'empty' | 'error' | 'ready'>(() => {
+  // 错误优先:期间列表本身加载失败时必须保留可重试的错误态;
+  // 用户主动清空期间由 loadData 负责清除 error,从而回到「请选择」。
   if (!periodId.value && !error.value) return periodLoading.value ? 'loading' : 'unselected'
   if (error.value) return 'error'
   if (loading.value || periodLoading.value || !hasLoadedPeriod.value) return 'loading'
@@ -196,7 +198,12 @@ async function loadPeriods() {
 
 async function loadData() {
   const seq = ++requestSeq
-  if (!periodId.value) { loading.value = false; return }
+  if (!periodId.value) {
+    // 没有期间时只收尾加载态;错误清理由用户显式清空动作负责,
+    // 否则期间列表加载失败的错误会被这里的初始化调用抹掉,重试入口消失。
+    loading.value = false
+    return
+  }
   const requestedId = periodId.value
   error.value = ''
   errorKind.value = ''
@@ -213,6 +220,25 @@ async function loadData() {
   } finally {
     if (seq === requestSeq) loading.value = false
   }
+}
+
+function onPeriodChange(value: number | null | undefined) {
+  if (value === null || value === undefined) {
+    onPeriodClear()
+    return
+  }
+  void loadData()
+}
+
+/** 用户主动清空期间:回到「请选择」并丢弃上一次查询结果 */
+function onPeriodClear() {
+  requestSeq += 1
+  loading.value = false
+  error.value = ''
+  errorKind.value = ''
+  rows.value = []
+  check.value = null
+  loadedPeriodId.value = null
 }
 
 async function retryLoad() {

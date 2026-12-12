@@ -19,6 +19,7 @@ const routes: RouteRecordRaw[] = [
     },
     children: [
       { path: 'dashboard', name: 'dashboard', component: () => import('@/views/Dashboard.vue'), meta: { title: '经营看板', perm: ['dashboard:view'] } },
+      { path: 'notifications', name: 'notifications', component: () => import('@/views/notification/NotificationCenter.vue'), meta: { title: '通知与补件', perm: ['notification:view'] } },
       // 基础设置
       { path: 'base/subjects', name: 'subjects', component: () => import('@/views/base/Subjects.vue'), meta: { title: '科目管理', perm: ['md:manage'], group: '基础设置' } },
       { path: 'base/partners', name: 'partners', component: () => import('@/views/base/Partners.vue'), meta: { title: '往来单位', perm: ['md:manage'], group: '基础设置' } },
@@ -70,6 +71,9 @@ const routerWarnCache = new Map<string, number>()
 
 /** 找出当前用户第一个能进的菜单路径,用于 perm 失败时的回退 */
 function pickFallbackPath(perms: string[]): string {
+  // 超管拥有全部权限:直接进看板。fallback 依赖具体权限码,
+  // 若超管的 perms 为空数组会被误判成"无路可走"而弹回登录页(死锁)。
+  if (useAuthStore().isSuper) return '/dashboard'
   // 优先级排序的 fallback 路径(普通员工 > 出纳 > 会计 > CFO/总经理)
   // 注意:每条 fallback 自己也是路由,会被 beforeEach 拦截 — 所以这里挑的路径
   // 必须保证该用户一定有 perm(否则死循环)
